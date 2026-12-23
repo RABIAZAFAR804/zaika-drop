@@ -1,147 +1,186 @@
-import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react';
-import {
-  User,
-  browserLocalPersistence,
-  onAuthStateChanged,
-  setPersistence,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { BRAND_CONFIG } from '../config/brand';
-import { auth, db, googleProvider, testFirestoreConnection } from '../lib/firebase';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+
+export interface AppUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'customer';
+}
 
 interface AuthContextValue {
-  user: User | null;
+  user: AppUser | null;
+  token: string | null;
   authReady: boolean;
   signingIn: boolean;
   authError: string | null;
+  adminConfigured: boolean;
   clearAuthError: () => void;
-  signInWithGoogle: () => Promise<boolean>;
+  refreshBootstrapStatus: () => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<boolean>;
+  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<boolean>;
+  setupAdminPassword: (password: string, displayName?: string) => Promise<boolean>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function friendlyAuthError(err: unknown): string {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String((err as { code: unknown }).code)
-      : '';
-
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Sign-in window was closed before completing. Please click "Continue with Google" again.';
-  }
-  if (code === 'auth/popup-blocked') {
-    return 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
-  }
-  if (code === 'auth/unauthorized-domain') {
-    return 'This preview domain is not authorized in Firebase Authentication yet. Please contact the app owner or open the published URL.';
-  }
-  if (code === 'auth/network-request-failed') {
-    return 'Network error while connecting to Google. Please check your internet connection and retry.';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Google Sign-In is not enabled for this Firebase project yet.';
-  }
-  return 'Could not complete Google Sign-In. Please try again in a moment.';
-}
-
-async function syncUserProfile(user: User) {
+async function parseJsonSafe(res: Response): Promise<Record<string, unknown>> {
   try {
-    const ref = doc(db, 'users', user.uid);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        uid: user.uid,
-        email: user.email ?? '',
-        displayName: user.displayName || user.email?.split('@')[0] || `${BRAND_CONFIG.name} Customer`,
-        photoURL: user.photoURL ?? '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(
-        ref,
-        {
-          displayName: user.displayName || snap.data().displayName || `${BRAND_CONFIG.name} Customer`,
-          photoURL: user.photoURL ?? snap.data().photoURL ?? '',
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    }
-  } catch (error) {
-    // Non-blocking profile sync so sign-in never fails if rules/network momentarily lag
-    console.warn('User profile sync skipped:', error);
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return {};
   }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  // Keep session token strictly in React memory (never localStorage/sessionStorage)
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [adminConfigured, setAdminConfigured] = useState(true);
 
-  useEffect(() => {
-    void testFirestoreConnection();
-    void setPersistence(auth, browserLocalPersistence).catch(() => {
-      // ignore if browser restricts local persistence
-    });
-
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (firebaseUser) => {
-        setUser(firebaseUser);
-        setAuthReady(true);
-        if (firebaseUser) {
-          void syncUserProfile(firebaseUser);
-        }
-      },
-      (err) => {
-        console.error('Auth state listener error:', err);
-        setAuthReady(true);
+  const refreshBootstrapStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/bootstrap-status');
+      if (res.ok) {
+        const data = await parseJsonSafe(res);
+        setAdminConfigured(Boolean(data.adminConfigured));
       }
-    );
-
-    return () => unsubscribe();
+    } catch {
+      // Keep UI usable even if status probe briefly fails
+    }
   }, []);
 
-  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+  useEffect(() => {
+    let active = true;
+    void refreshBootstrapStatus().finally(() => {
+      if (active) setAuthReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshBootstrapStatus]);
+
+  const loginWithEmail = useCallback(async (email: string, password: string): Promise<boolean> => {
     setAuthError(null);
     setSigningIn(true);
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      if (cred.user) {
-        setUser(cred.user);
-        void syncUserProfile(cred.user);
-        return true;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data.user || typeof data.token !== 'string') {
+        setAuthError(
+          typeof data.error === 'string'
+            ? data.error
+            : 'Incorrect email or password. Please try again.'
+        );
+        return false;
       }
-      return false;
-    } catch (err) {
-      console.error('Google Sign-In error:', err);
-      setAuthError(friendlyAuthError(err));
+      setUser(data.user as AppUser);
+      setToken(data.token);
+      return true;
+    } catch {
+      setAuthError('Could not reach the server. Please try again.');
       return false;
     } finally {
       setSigningIn(false);
     }
   }, []);
 
+  const signUpWithEmail = useCallback(
+    async (displayName: string, email: string, password: string): Promise<boolean> => {
+      setAuthError(null);
+      setSigningIn(true);
+      try {
+        const res = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ displayName, email, password }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok || !data.user || typeof data.token !== 'string') {
+          setAuthError(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Could not create your account. Please try again.'
+          );
+          return false;
+        }
+        setUser(data.user as AppUser);
+        setToken(data.token);
+        return true;
+      } catch {
+        setAuthError('Could not reach the server. Please try again.');
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    []
+  );
+
+  const setupAdminPassword = useCallback(
+    async (password: string, displayName?: string): Promise<boolean> => {
+      setAuthError(null);
+      setSigningIn(true);
+      try {
+        const res = await fetch('/api/auth/setup-admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password, displayName }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok || !data.user || typeof data.token !== 'string') {
+          setAuthError(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Could not finish admin setup. Please try again.'
+          );
+          return false;
+        }
+        setUser(data.user as AppUser);
+        setToken(data.token);
+        setAdminConfigured(true);
+        return true;
+      } catch {
+        setAuthError('Could not reach the server. Please try again.');
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    []
+  );
+
   const logout = useCallback(async () => {
     setAuthError(null);
-    try {
-      await signOut(auth);
-      setUser(null);
-    } catch (err) {
-      console.error('Sign-out error:', err);
-    }
+    setUser(null);
+    setToken(null);
   }, []);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
   return (
     <AuthContext.Provider
-      value={{ user, authReady, signingIn, authError, clearAuthError, signInWithGoogle, logout }}
+      value={{
+        user,
+        token,
+        authReady,
+        signingIn,
+        authError,
+        adminConfigured,
+        clearAuthError,
+        refreshBootstrapStatus,
+        loginWithEmail,
+        signUpWithEmail,
+        setupAdminPassword,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

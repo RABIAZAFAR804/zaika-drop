@@ -1,15 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Loader2, ShoppingBag } from 'lucide-react';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BottomNav } from './components/BottomNav';
 import { CartDrawer } from './components/CartDrawer';
@@ -24,7 +14,6 @@ import { SupportWidget } from './components/SupportWidget';
 import { TopNavbar } from './components/TopNavbar';
 import { BRAND_CONFIG } from './config/brand';
 import { useAuth } from './contexts/AuthContext';
-import { db } from './lib/firebase';
 import {
   INITIAL_CHAT_MESSAGES,
   INITIAL_ORDERS,
@@ -115,7 +104,7 @@ function formatClock(date: Date): string {
 }
 
 export default function App() {
-  const { user, authReady } = useAuth();
+  const { user, token, authReady } = useAuth();
   const [guestMode, setGuestMode] = useState(false);
   const [initial] = useState<PersistedState>(() => loadState());
 
@@ -183,91 +172,43 @@ export default function App() {
     commissionRate,
   ]);
 
-  // Subscribe to cloud-published restaurants (public catalog)
+  // Fetch server-published restaurants from Neon PostgreSQL / Express API
   useEffect(() => {
-    const q = query(collection(db, 'restaurants'));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
-        if (snap.empty) return;
-        const cloudRestaurants = snap.docs.map((d) => {
-          const data = d.data() as Record<string, unknown>;
-          return {
-            id: String(data.id ?? d.id),
-            name: String(data.name ?? 'Restaurant'),
-            city: data.city as Restaurant['city'],
-            cuisines: Array.isArray(data.cuisines)
-              ? (data.cuisines as Restaurant['cuisines'])
-              : ['biryani_desi'],
-            cuisineLabel: String(data.cuisineLabel ?? ''),
-            address: String(data.address ?? ''),
-            rating: typeof data.rating === 'number' ? data.rating : 4.6,
-            reviewCount: String(data.reviewCount ?? 'New'),
-            deliveryTime: String(data.deliveryTime ?? '25-35 min'),
-            deliveryMinutes: typeof data.deliveryMinutes === 'number' ? data.deliveryMinutes : 30,
-            deliveryFee: typeof data.deliveryFee === 'number' ? data.deliveryFee : 0,
-            minOrder: typeof data.minOrder === 'number' ? data.minOrder : 300,
-            openingHours: String(data.openingHours ?? '12 PM – 12 AM'),
-            promoLabel: typeof data.promoLabel === 'string' ? data.promoLabel : undefined,
-            coverImage: String(data.coverImage ?? ''),
-            items: Array.isArray(data.items) ? (data.items as MenuItem[]) : [],
-          } satisfies Restaurant;
-        });
-
+    let active = true;
+    void fetch('/api/restaurants')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { restaurants?: Restaurant[] } | null) => {
+        if (!active || !data?.restaurants || data.restaurants.length === 0) return;
         setRestaurants((prev) => {
           const byId = new Map<string, Restaurant>();
-          cloudRestaurants.forEach((r) => byId.set(r.id, r));
+          data.restaurants!.forEach((r) => byId.set(r.id, r));
           prev.forEach((r) => {
             if (!byId.has(r.id)) byId.set(r.id, r);
           });
           return Array.from(byId.values());
         });
-      },
-      (err) => {
-        console.warn('Cloud restaurant listener skipped:', err.message);
-      }
-    );
-    return () => unsubscribe();
+      })
+      .catch(() => {
+        // Keep local catalog usable smoothly
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Subscribe to signed-in user's cloud orders
+  // Fetch signed-in user's (or admin's) orders from Neon PostgreSQL / Express API
   useEffect(() => {
-    if (!user) return;
-    const q = query(collection(db, 'orders'), where('userId', '==', user.uid));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
-        if (snap.empty) return;
-        const cloudOrders = snap.docs.map((d) => {
-          const data = d.data() as Record<string, unknown>;
-          return {
-            id: String(data.id ?? d.id),
-            restaurantId: String(data.restaurantId ?? ''),
-            restaurantName: String(data.restaurantName ?? ''),
-            city: data.city as Order['city'],
-            customerName: String(data.customerName ?? ''),
-            customerPhone: String(data.customerPhone ?? ''),
-            address: String(data.address ?? ''),
-            orderMode: (data.orderMode === 'pickup' ? 'pickup' : 'delivery') as OrderMode,
-            status: (data.status as OrderStatus) ?? 'confirmed',
-            placedAt: String(data.placedAt ?? ''),
-            placedTimestamp: typeof data.placedTimestamp === 'number' ? data.placedTimestamp : Date.now(),
-            etaMinutes: typeof data.etaMinutes === 'number' ? data.etaMinutes : 25,
-            etaClock: String(data.etaClock ?? ''),
-            items: Array.isArray(data.items) ? (data.items as Order['items']) : [],
-            subtotal: typeof data.subtotal === 'number' ? data.subtotal : 0,
-            deliveryFee: typeof data.deliveryFee === 'number' ? data.deliveryFee : 0,
-            discount: typeof data.discount === 'number' ? data.discount : 0,
-            total: typeof data.total === 'number' ? data.total : 0,
-            paymentMethod: (data.paymentMethod as PaymentMethod) ?? 'Cash on Delivery',
-            promoCode: typeof data.promoCode === 'string' ? data.promoCode : undefined,
-            autoProgress: typeof data.autoProgress === 'boolean' ? data.autoProgress : false,
-          } satisfies Order;
-        });
-
+    if (!user || !token) return;
+    let active = true;
+    void fetch('/api/orders', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { orders?: Order[] } | null) => {
+        if (!active || !data?.orders || data.orders.length === 0) return;
         setOrders((prev) => {
           const byId = new Map<string, Order>();
-          cloudOrders.forEach((o) => byId.set(o.id, o));
+          data.orders!.forEach((o) => byId.set(o.id, o));
           prev.forEach((o) => {
             if (!byId.has(o.id)) byId.set(o.id, o);
           });
@@ -275,13 +216,14 @@ export default function App() {
             (a, b) => (b.placedTimestamp ?? 0) - (a.placedTimestamp ?? 0)
           );
         });
-      },
-      (err) => {
-        console.warn('Cloud order listener skipped:', err.message);
-      }
-    );
-    return () => unsubscribe();
-  }, [user]);
+      })
+      .catch(() => {
+        // Keep local orders visible seamlessly
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, token]);
 
   // Toast auto-dismiss
   useEffect(() => {
@@ -464,37 +406,16 @@ export default function App() {
     showToast(`Order #${newId} confirmed!`);
     navigate('tracking');
 
-    if (user && user.emailVerified) {
-      void setDoc(doc(db, 'orders', newId), {
-        id: newOrder.id,
-        userId: user.uid,
-        restaurantOwnerId: user.uid,
-        restaurantId: newOrder.restaurantId,
-        restaurantName: newOrder.restaurantName,
-        city: newOrder.city,
-        customerName: newOrder.customerName,
-        customerPhone: newOrder.customerPhone,
-        address: newOrder.address,
-        orderMode: newOrder.orderMode,
-        status: newOrder.status,
-        placedAt: newOrder.placedAt,
-        placedTimestamp: newOrder.placedTimestamp,
-        etaMinutes: newOrder.etaMinutes,
-        etaClock: newOrder.etaClock,
-        items: newOrder.items,
-        subtotal: newOrder.subtotal,
-        deliveryFee: newOrder.deliveryFee,
-        discount: newOrder.discount,
-        total: newOrder.total,
-        paymentMethod: newOrder.paymentMethod,
-        ...(newOrder.promoCode ? { promoCode: newOrder.promoCode } : {}),
-        autoProgress: Boolean(newOrder.autoProgress),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }).catch((err) => {
-        console.warn('Order cloud save skipped:', err);
-      });
-    }
+    void fetch('/api/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(newOrder),
+    }).catch(() => {
+      // Saved locally immediately
+    });
   };
 
   const handleReorder = (order: Order) => {
@@ -540,16 +461,16 @@ export default function App() {
     );
     showToast(`Order #${orderId} updated`);
 
-    if (user && user.emailVerified) {
-      const etaMinutes =
-        status === 'preparing' ? 18 : status === 'picked_up' ? 9 : status === 'delivered' ? 0 : 25;
-      void updateDoc(doc(db, 'orders', orderId), {
-        status,
-        etaMinutes,
-        autoProgress: false,
-        updatedAt: serverTimestamp(),
+    if (token && isAdmin) {
+      void fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
       }).catch(() => {
-        // local-only seed order or non-owner order
+        // local state updated
       });
     }
   };
@@ -603,29 +524,16 @@ export default function App() {
     setRestaurants((prev) => [newRestaurant, ...prev]);
     showToast(`${newRestaurant.name} published to Home!`);
 
-    if (user && user.emailVerified) {
-      void setDoc(doc(db, 'restaurants', newRestaurant.id), {
-        id: newRestaurant.id,
-        ownerId: user.uid,
-        name: newRestaurant.name,
-        city: newRestaurant.city,
-        cuisines: newRestaurant.cuisines,
-        cuisineLabel: newRestaurant.cuisineLabel,
-        address: newRestaurant.address,
-        rating: newRestaurant.rating,
-        reviewCount: newRestaurant.reviewCount,
-        deliveryTime: newRestaurant.deliveryTime,
-        deliveryMinutes: newRestaurant.deliveryMinutes,
-        deliveryFee: newRestaurant.deliveryFee,
-        minOrder: newRestaurant.minOrder,
-        openingHours: newRestaurant.openingHours,
-        ...(newRestaurant.promoLabel ? { promoLabel: newRestaurant.promoLabel } : {}),
-        coverImage: newRestaurant.coverImage,
-        items: newRestaurant.items,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }).catch((err) => {
-        console.warn('Restaurant cloud save skipped:', err);
+    if (token && isAdmin) {
+      void fetch('/api/restaurants', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newRestaurant),
+      }).catch(() => {
+        // local state updated
       });
     }
   };
@@ -633,22 +541,35 @@ export default function App() {
   const handleDeleteRestaurant = (restaurantId: string) => {
     setRestaurants((prev) => prev.filter((r) => r.id !== restaurantId));
     showToast('Store removed from listings');
+
+    if (token && isAdmin) {
+      void fetch(`/api/restaurants/${encodeURIComponent(restaurantId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {
+        // local state updated
+      });
+    }
   };
 
   const handleAddDish = (restaurantId: string, dish: MenuItem) => {
     const existing = restaurants.find((r) => r.id === restaurantId);
-    const updatedItems = existing ? [dish, ...existing.items] : [dish];
+    const updatedRestaurant = existing ? { ...existing, items: [dish, ...existing.items] } : null;
     setRestaurants((prev) =>
       prev.map((r) => (r.id === restaurantId ? { ...r, items: [dish, ...r.items] } : r))
     );
     showToast(`${dish.name} added to menu!`);
 
-    if (user && user.emailVerified) {
-      void updateDoc(doc(db, 'restaurants', restaurantId), {
-        items: updatedItems,
-        updatedAt: serverTimestamp(),
+    if (token && isAdmin && updatedRestaurant) {
+      void fetch('/api/restaurants', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(updatedRestaurant),
       }).catch(() => {
-        // Ignore if seed restaurant isn't owned in Firestore yet
+        // local state updated
       });
     }
   };

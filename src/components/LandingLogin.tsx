@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
   Clock,
   Loader2,
+  Lock,
+  Mail,
   MapPin,
   ShieldCheck,
   ShoppingBag,
   Star,
   Store,
+  User,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,6 +22,8 @@ interface LandingLoginProps {
   onContinueAsGuest: () => void;
 }
 
+type AuthMode = 'login' | 'signup' | 'admin_setup';
+
 const BACKDROP_SLIDES = [
   { image: IMAGES.biryani, label: 'Al-Rehmat Dum Biryani', city: 'Vehari' },
   { image: IMAGES.grocery, label: 'Daily Grocery Essentials', city: 'Vehari' },
@@ -27,32 +32,22 @@ const BACKDROP_SLIDES = [
   { image: IMAGES.pizza, label: 'Wood-Fired Tikka Pizza', city: 'Vehari' },
 ];
 
-function GoogleIcon() {
-  return (
-    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-      />
-    </svg>
-  );
-}
-
 export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
-  const { signInWithGoogle, signingIn, authError, clearAuthError } = useAuth();
+  const {
+    loginWithEmail,
+    signUpWithEmail,
+    setupAdminPassword,
+    adminConfigured,
+    signingIn,
+    authError,
+    clearAuthError,
+  } = useAuth();
+
   const [slideIndex, setSlideIndex] = useState(0);
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -62,6 +57,25 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
   }, []);
 
   const currentSlide = BACKDROP_SLIDES[slideIndex];
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (mode === 'login') {
+      await loginWithEmail(email, password);
+    } else if (mode === 'signup') {
+      await signUpWithEmail(displayName, email, password);
+    } else {
+      await setupAdminPassword(password, displayName || 'ZaikaDrop Admin');
+    }
+  };
+
+  const switchMode = (next: AuthMode) => {
+    clearAuthError();
+    setMode(next);
+    if (next === 'admin_setup') {
+      setEmail(BRAND_CONFIG.adminEmail);
+    }
+  };
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#0a140f] text-white">
@@ -176,18 +190,50 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
         </section>
 
         <section className="animate-fade-up-delay lg:col-span-5">
-          <div className="mx-auto w-full max-w-md rounded-3xl border border-light-outline-variant bg-light-surface/95 p-6 text-light-on-surface shadow-2xl backdrop-blur-xl sm:p-8">
-            <div className="mb-6">
+          <div className="mx-auto w-full max-w-md rounded-3xl border border-light-outline-variant bg-light-surface/95 p-6 text-light-on-surface shadow-2xl backdrop-blur-xl sm:p-7">
+            <div className="mb-5">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container px-3 py-1 text-xs font-bold text-brand-magenta">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Welcome to {BRAND_CONFIG.name}
               </span>
-              <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-light-on-surface sm:text-3xl">
-                Sign in to order
+              <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-light-on-surface">
+                {mode === 'login'
+                  ? 'Sign in to order'
+                  : mode === 'signup'
+                  ? 'Create your account'
+                  : 'Set up admin access'}
               </h2>
-              <p className="mt-1.5 text-sm text-light-on-surface-variant">
-                Continue with Google to sync your saved addresses, past orders, and partner stores.
+              <p className="mt-1 text-xs text-light-on-surface-variant sm:text-sm">
+                {mode === 'admin_setup'
+                  ? `Choose your admin password once for ${BRAND_CONFIG.adminEmail}.`
+                  : 'Fast email sign-in with zero popups or domain errors.'}
               </p>
+            </div>
+
+            {/* Mode Toggle */}
+            <div className="mb-4 grid grid-cols-2 gap-1 rounded-full border border-light-outline-variant bg-light-surface-container p-1">
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className={`rounded-full py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-brand-magenta text-on-brand-magenta shadow-xs'
+                    : 'text-light-on-surface-variant hover:text-light-on-surface'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode('signup')}
+                className={`rounded-full py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  mode === 'signup'
+                    ? 'bg-brand-magenta text-on-brand-magenta shadow-xs'
+                    : 'text-light-on-surface-variant hover:text-light-on-surface'
+                }`}
+              >
+                Create Account
+              </button>
             </div>
 
             {authError && (
@@ -209,26 +255,92 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
               </div>
             )}
 
-            <button
-              type="button"
-              disabled={signingIn}
-              onClick={() => void signInWithGoogle()}
-              className="flex min-h-[50px] w-full items-center justify-center gap-3 rounded-2xl border border-light-outline-variant bg-light-surface px-4 py-3 text-sm font-bold text-light-on-surface shadow-sm transition-all hover:border-brand-magenta hover:bg-light-surface-container disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
-            >
-              {signingIn ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin text-brand-magenta" />
-                  <span>Connecting to Google...</span>
-                </>
-              ) : (
-                <>
-                  <GoogleIcon />
-                  <span>Continue with Google</span>
-                </>
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+              {mode === 'signup' && (
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-light-on-surface">Full Name</span>
+                  <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
+                    <User className="h-4 w-4 shrink-0 text-light-on-surface-variant" />
+                    <input
+                      type="text"
+                      required
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="e.g. Ayesha Khan"
+                      className="w-full bg-transparent text-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none"
+                    />
+                  </div>
+                </label>
               )}
-            </button>
 
-            <div className="my-5 flex items-center gap-3 text-xs text-light-on-surface-variant">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-light-on-surface">Email Address</span>
+                <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
+                  <Mail className="h-4 w-4 shrink-0 text-light-on-surface-variant" />
+                  <input
+                    type="email"
+                    required
+                    disabled={mode === 'admin_setup'}
+                    value={mode === 'admin_setup' ? BRAND_CONFIG.adminEmail : email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full bg-transparent text-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none disabled:opacity-75"
+                  />
+                </div>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-light-on-surface">
+                  {mode === 'admin_setup' ? 'Create Admin Password (min 8 chars)' : 'Password'}
+                </span>
+                <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
+                  <Lock className="h-4 w-4 shrink-0 text-light-on-surface-variant" />
+                  <input
+                    type="password"
+                    required
+                    minLength={mode === 'admin_setup' ? 8 : 6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'login' ? 'Enter password' : 'Create a strong password'}
+                    className="w-full bg-transparent text-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none"
+                  />
+                </div>
+              </label>
+
+              <button
+                type="submit"
+                disabled={signingIn}
+                className="mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-brand-magenta px-4 py-3 text-sm font-bold text-on-brand-magenta shadow-md transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+              >
+                {signingIn ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Please wait...</span>
+                  </>
+                ) : (
+                  <span>
+                    {mode === 'login'
+                      ? 'Sign In'
+                      : mode === 'signup'
+                      ? 'Create Account & Continue'
+                      : 'Save Admin Password & Enter'}
+                  </span>
+                )}
+              </button>
+            </form>
+
+            {!adminConfigured && mode !== 'admin_setup' && (
+              <button
+                type="button"
+                onClick={() => switchMode('admin_setup')}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-brand-magenta/30 bg-light-secondary-container/60 py-2 text-xs font-bold text-brand-magenta hover:bg-light-secondary-container cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>First-Time Admin Setup ({BRAND_CONFIG.adminEmail})</span>
+              </button>
+            )}
+
+            <div className="my-4 flex items-center gap-3 text-xs text-light-on-surface-variant">
               <span className="h-px flex-1 bg-light-outline-variant" />
               <span>or explore right away</span>
               <span className="h-px flex-1 bg-light-outline-variant" />
@@ -237,13 +349,13 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
             <button
               type="button"
               onClick={onContinueAsGuest}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-brand-magenta px-4 py-3 text-sm font-bold text-on-brand-magenta shadow-md transition-colors hover:bg-brand-strong cursor-pointer"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface px-4 py-2.5 text-sm font-bold text-light-on-surface shadow-xs transition-colors hover:border-brand-magenta hover:text-brand-magenta cursor-pointer"
             >
               <span>Browse {BRAND_CONFIG.name} as Guest</span>
               <ArrowRight className="h-4 w-4" />
             </button>
 
-            <p className="mt-5 text-center text-[11px] leading-relaxed text-light-on-surface-variant">
+            <p className="mt-4 text-center text-[11px] leading-relaxed text-light-on-surface-variant">
               Pay seamlessly via Cash on Delivery, JazzCash, EasyPaisa, or Raast.
             </p>
           </div>

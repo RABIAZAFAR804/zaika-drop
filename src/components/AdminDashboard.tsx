@@ -124,7 +124,16 @@ export function AdminDashboard({
   onAddDish,
   onBack,
 }: AdminDashboardProps) {
-  const { user, signInWithGoogle, signingIn, authError } = useAuth();
+  const {
+    user,
+    loginWithEmail,
+    setupAdminPassword,
+    adminConfigured,
+    signingIn,
+    authError,
+    clearAuthError,
+  } = useAuth();
+  const [adminPassword, setAdminPassword] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
 
   // Orders filter state
@@ -259,26 +268,33 @@ export function AdminDashboard({
 
   // Strict Admin Email Gate
   if (!isAdmin) {
+    const handleAdminSubmit = async (e: FormEvent) => {
+      e.preventDefault();
+      if (!adminConfigured) {
+        await setupAdminPassword(adminPassword, 'ZaikaDrop Admin');
+      } else {
+        await loginWithEmail(BRAND_CONFIG.adminEmail, adminPassword);
+      }
+      setAdminPassword('');
+    };
+
     return (
-      <main className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center px-4 py-16">
-        <section className="w-full rounded-3xl border border-light-outline-variant bg-light-surface p-8 text-center shadow-sm">
-          <span className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-light-error-container text-light-error">
+      <main className="mx-auto flex w-full max-w-md flex-1 items-center justify-center px-4 py-16">
+        <section className="w-full rounded-3xl border border-light-outline-variant bg-light-surface p-7 text-center shadow-sm sm:p-8">
+          <span className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-light-secondary-container text-brand-magenta">
             <Lock className="h-7 w-7" />
           </span>
           <h1 className="font-headline text-2xl font-extrabold text-light-on-surface">
-            Admin Access Restricted
+            {adminConfigured ? 'Admin Sign In' : 'First-Time Admin Setup'}
           </h1>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-light-on-surface-variant">
-            The {BRAND_CONFIG.name} Admin Panel (analytics, commissions, order reports, and store
-            approvals) is reserved strictly for the authorized admin account.
+          <p className="mx-auto mt-2 text-xs leading-relaxed text-light-on-surface-variant sm:text-sm">
+            {adminConfigured
+              ? `Enter the password for ${BRAND_CONFIG.adminEmail} to open analytics, orders, and commissions.`
+              : `Create your admin password once for ${BRAND_CONFIG.adminEmail}. It will be securely hashed on the server.`}
           </p>
-          {user ? (
+          {user && user.email.toLowerCase() !== BRAND_CONFIG.adminEmail.toLowerCase() && (
             <p className="mt-3 rounded-xl bg-light-surface-container px-4 py-2 text-xs text-light-on-surface-variant">
               Currently signed in as <strong className="text-light-on-surface">{user.email}</strong>
-            </p>
-          ) : (
-            <p className="mt-3 text-xs text-light-on-surface-variant">
-              Please sign in with the authorized Google account to continue.
             </p>
           )}
           {authError && (
@@ -286,25 +302,54 @@ export function AdminDashboard({
               {authError}
             </p>
           )}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <form onSubmit={(e) => void handleAdminSubmit(e)} className="mt-5 space-y-3 text-left">
+            <label className="block space-y-1 text-xs font-semibold text-light-on-surface">
+              <span>Admin Email</span>
+              <input
+                type="email"
+                value={BRAND_CONFIG.adminEmail}
+                disabled
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container px-3.5 py-2.5 text-sm font-normal text-light-on-surface-variant"
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-semibold text-light-on-surface">
+              <span>{adminConfigured ? 'Password' : 'Choose Password (min 8 characters)'}</span>
+              <input
+                type="password"
+                required
+                minLength={adminConfigured ? 1 : 8}
+                value={adminPassword}
+                onChange={(e) => {
+                  clearAuthError();
+                  setAdminPassword(e.target.value);
+                }}
+                placeholder={adminConfigured ? 'Enter admin password' : 'Create strong password'}
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm font-normal text-light-on-surface focus:border-brand-magenta focus:outline-none"
+              />
+            </label>
             <button
-              type="button"
-              onClick={() => void signInWithGoogle()}
+              type="submit"
               disabled={signingIn}
-              className="inline-flex items-center gap-2 rounded-full bg-brand-magenta px-5 py-2.5 text-sm font-semibold text-on-brand-magenta shadow-sm hover:bg-brand-strong disabled:opacity-60 cursor-pointer"
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-magenta px-5 py-2.5 text-sm font-bold text-on-brand-magenta shadow-sm hover:bg-brand-strong disabled:opacity-60 cursor-pointer"
             >
               <ShieldCheck className="h-4 w-4" />
-              <span>{signingIn ? 'Signing in...' : 'Sign in with Google'}</span>
+              <span>
+                {signingIn
+                  ? 'Verifying...'
+                  : adminConfigured
+                  ? 'Unlock Admin Panel'
+                  : 'Set Password & Unlock Admin'}
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface px-5 py-2.5 text-sm font-semibold text-light-on-surface hover:bg-light-surface-container cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back to Storefront</span>
-            </button>
-          </div>
+          </form>
+          <button
+            type="button"
+            onClick={onBack}
+            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-light-on-surface-variant hover:text-brand-magenta cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Storefront</span>
+          </button>
         </section>
       </main>
     );

@@ -140,18 +140,9 @@ export function TopNavbar({
                 aria-label="Profile menu"
                 className="inline-flex h-9 items-center gap-2 rounded-full border border-light-outline-variant/80 bg-light-surface/75 pl-1 pr-2 text-xs font-semibold text-light-on-surface backdrop-blur-md transition-colors hover:border-brand-magenta sm:pr-3 cursor-pointer"
               >
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName || 'Profile'}
-                    className="h-7 w-7 rounded-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-light-secondary-container text-brand-magenta">
-                    <User className="h-3.5 w-3.5" />
-                  </span>
-                )}
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-light-secondary-container text-xs font-bold text-brand-magenta">
+                  {user.displayName?.charAt(0).toUpperCase() || <User className="h-3.5 w-3.5" />}
+                </span>
                 <span className="hidden max-w-[90px] truncate sm:inline">
                   {user.displayName?.split(' ')[0] || 'Profile'}
                 </span>
