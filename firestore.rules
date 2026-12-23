@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Master Safety Net: Deny all access unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidCity(city) {
+      return city in ['Vehari', 'Lahore', 'Karachi', 'Islamabad', 'Multan'];
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL',
+          'preferredCity', 'themeMode', 'accentTheme',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1024))
+        && (!('preferredCity' in data) || (data.preferredCity is string && data.preferredCity.size() <= 40))
+        && (!('themeMode' in data) || data.themeMode in ['light', 'dark'])
+        && (!('accentTheme' in data) || data.accentTheme in ['forest', 'magenta', 'emerald', 'sunset', 'plum'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurant(data, restId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'city', 'cuisineLabel',
+          'deliveryTime', 'deliveryFee', 'coverImage', 'items',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'city', 'cuisines', 'cuisineLabel',
+          'address', 'rating', 'reviewCount', 'deliveryTime', 'deliveryMinutes',
+          'deliveryFee', 'minOrder', 'openingHours', 'promoLabel', 'coverImage',
+          'items', 'createdAt', 'updatedAt'
+        ])
+        && data.id == restId
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidCity(data.city)
+        && data.cuisineLabel is string && data.cuisineLabel.size() <= 160
+        && data.deliveryTime is string && data.deliveryTime.size() <= 40
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 5000
+        && data.coverImage is string && data.coverImage.size() <= 1024
+        && data.items is list && data.items.size() <= 60
+        && (!('cuisines' in data) || (data.cuisines is list && data.cuisines.size() <= 10))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('reviewCount' in data) || (data.reviewCount is string && data.reviewCount.size() <= 24))
+        && (!('deliveryMinutes' in data) || (data.deliveryMinutes is number && data.deliveryMinutes >= 1 && data.deliveryMinutes <= 240))
+        && (!('minOrder' in data) || (data.minOrder is number && data.minOrder >= 0 && data.minOrder <= 50000))
+        && (!('openingHours' in data) || (data.openingHours is string && data.openingHours.size() <= 80))
+        && (!('promoLabel' in data) || (data.promoLabel is string && data.promoLabel.size() <= 60))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'restaurantOwnerId', 'restaurantId', 'restaurantName',
+          'city', 'customerName', 'customerPhone', 'address', 'orderMode',
+          'status', 'items', 'subtotal', 'deliveryFee', 'discount', 'total',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'restaurantOwnerId', 'restaurantId', 'restaurantName',
+          'city', 'customerName', 'customerPhone', 'address', 'orderMode',
+          'status', 'placedAt', 'placedTimestamp', 'etaMinutes', 'etaClock',
+          'items', 'subtotal', 'deliveryFee', 'discount', 'total',
+          'paymentMethod', 'promoCode', 'autoProgress', 'createdAt', 'updatedAt'
+        ])
+        && data.id == orderId
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.restaurantOwnerId is string && data.restaurantOwnerId.size() >= 1 && data.restaurantOwnerId.size() <= 128
+        && data.restaurantId is string && data.restaurantId.size() >= 1 && data.restaurantId.size() <= 128
+        && data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 120
+        && isValidCity(data.city)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 5 && data.customerPhone.size() <= 32
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 300
+        && data.orderMode in ['delivery', 'pickup']
+        && data.status in ['confirmed', 'preparing', 'picked_up', 'delivered', 'declined']
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 10000
+        && data.discount is number && data.discount >= 0 && data.discount <= 500000
+        && data.total is number && data.total >= 0 && data.total <= 510000
+        && data.paymentMethod in ['Cash on Delivery', 'JazzCash', 'EasyPaisa', 'Raast']
+        && (!('placedAt' in data) || (data.placedAt is string && data.placedAt.size() <= 40))
+        && (!('placedTimestamp' in data) || data.placedTimestamp is number)
+        && (!('etaMinutes' in data) || (data.etaMinutes is number && data.etaMinutes >= 0 && data.etaMinutes <= 240))
+        && (!('etaClock' in data) || (data.etaClock is string && data.etaClock.size() <= 40))
+        && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40))
+        && (!('autoProgress' in data) || data.autoProgress is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection probe document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Private User Profiles
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'photoURL', 'preferredCity', 'themeMode', 'accentTheme', 'updatedAt']);
+      allow delete: if isOwner(userId) && isVerified();
+    }
+
+    // Public Restaurant Catalog
+    match /restaurants/{restaurantId} {
+      allow get, list: if true;
+      allow create: if isVerified()
+        && isValidId(restaurantId)
+        && isValidRestaurant(request.resource.data, restaurantId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isVerified()
+        && resource.data.ownerId == request.auth.uid
+        && isValidRestaurant(request.resource.data, restaurantId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isVerified() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Customer & Partner Orders
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || resource.data.restaurantOwnerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || resource.data.restaurantOwnerId == request.auth.uid
+      );
+      allow create: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(request.resource.data, orderId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'confirmed'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isVerified()
+        && (
+          resource.data.userId == request.auth.uid
+          || resource.data.restaurantOwnerId == request.auth.uid
+        )
+        && isValidOrder(request.resource.data, orderId)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.restaurantOwnerId == resource.data.restaurantOwnerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'etaMinutes', 'etaClock', 'autoProgress', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

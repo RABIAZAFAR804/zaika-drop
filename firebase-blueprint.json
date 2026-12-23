@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer or partner profile stored privately per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "preferredCity": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["light", "dark"] },
+        "accentTheme": { "type": "string", "enum": ["magenta", "emerald", "sunset", "plum"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "Partner-registered restaurant visible in the customer discovery feed.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "city": { "type": "string", "enum": ["Vehari", "Lahore", "Karachi", "Islamabad", "Multan"] },
+        "cuisines": { "type": "array" },
+        "cuisineLabel": { "type": "string" },
+        "address": { "type": "string" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "string" },
+        "deliveryTime": { "type": "string" },
+        "deliveryMinutes": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "openingHours": { "type": "string" },
+        "promoLabel": { "type": "string" },
+        "coverImage": { "type": "string" },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "city", "cuisineLabel", "deliveryTime", "deliveryFee", "coverImage", "items", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer food order visible to the ordering customer and the restaurant owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "restaurantOwnerId": { "type": "string" },
+        "restaurantId": { "type": "string" },
+        "restaurantName": { "type": "string" },
+        "city": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "address": { "type": "string" },
+        "orderMode": { "type": "string", "enum": ["delivery", "pickup"] },
+        "status": { "type": "string", "enum": ["confirmed", "preparing", "picked_up", "delivered", "declined"] },
+        "placedAt": { "type": "string" },
+        "placedTimestamp": { "type": "number" },
+        "etaMinutes": { "type": "number" },
+        "etaClock": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "discount": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash on Delivery", "JazzCash", "EasyPaisa"] },
+        "promoCode": { "type": "string" },
+        "autoProgress": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "restaurantOwnerId", "restaurantId", "restaurantName", "city", "customerName", "customerPhone", "address", "orderMode", "status", "items", "subtotal", "deliveryFee", "discount", "total", "paymentMethod", "createdAt", "updatedAt"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences."
+    },
+    "/restaurants/{restaurantId}": {
+      "schema": { "$ref": "#/entities/Restaurant" },
+      "description": "Publicly browsable restaurant listings created by partners."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer orders accessible by customer or restaurant owner."
+    }
+  }
+}

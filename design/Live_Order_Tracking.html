@@ -1,0 +1,331 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Order Tracking — PandaBite</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="4ef8aca8801b24c5===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-magenta': '#D70F64',
+        'on-brand-magenta': '#FFFFFF',
+        'success': '#168940',
+        'on-success': '#060606',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'light-primary': '#AC004D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D70F64',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#A43658',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFECEE',
+        'light-on-secondary-container': '#750F36',
+        'light-tertiary': '#00642A',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E6F7EC',
+        'light-on-tertiary-container': '#003915',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FA',
+        'light-on-background': '#1E1E24',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#ECEEF2',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8F9FA',
+        'light-surface-container': '#F2F4F7',
+        'light-surface-container-high': '#E8EBF0',
+        'light-surface-container-highest': '#DFE3EA',
+        'light-on-surface': '#1E1E24',
+        'light-surface-variant': '#F2F4F7',
+        'light-on-surface-variant': '#5A5A66',
+        'light-outline': '#8B8D98',
+        'light-outline-variant': '#E4E6EC',
+        'light-inverse-surface': '#1E1E24',
+        'light-inverse-on-surface': '#FFFFFF',
+        'light-inverse-primary': '#FFB1C2',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#FFB1C2',
+        'dark-on-primary': '#66002B',
+        'dark-primary-container': '#D70F64',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#FFB1C2',
+        'dark-on-secondary': '#66002B',
+        'dark-secondary-container': '#882043',
+        'dark-on-secondary-container': '#FFECEE',
+        'dark-tertiary': '#74DC88',
+        'dark-on-tertiary': '#003915',
+        'dark-tertiary-container': '#008038',
+        'dark-on-tertiary-container': '#CEFFD0',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#161417',
+        'dark-on-background': '#F5F2F5',
+        'dark-surface': '#1E1B1F',
+        'dark-surface-dim': '#161417',
+        'dark-surface-bright': '#342F35',
+        'dark-surface-container-lowest': '#121013',
+        'dark-surface-container-low': '#221F23',
+        'dark-surface-container': '#2A262B',
+        'dark-surface-container-high': '#353037',
+        'dark-surface-container-highest': '#413B43',
+        'dark-on-surface': '#F5F2F5',
+        'dark-surface-variant': '#353037',
+        'dark-on-surface-variant': '#C9C3CC',
+        'dark-outline': '#938C96',
+        'dark-outline-variant': '#453F47',
+        'dark-inverse-surface': '#F5F2F5',
+        'dark-inverse-on-surface': '#1E1B1F',
+        'dark-inverse-primary': '#BB0055',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '800' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col pb-section">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between shadow-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <a href="../home-discovery/HomeDiscovery.html" aria-label="Back to home" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-title-md">arrow_back</span>
+        </a>
+        <div>
+          <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Live Order Tracking</h1>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">Order #PB-4821</span>
+        </div>
+      </div>
+      <span data-design-text-token="label-sm" class="rounded-full bg-light-secondary-container text-brand-magenta px-gutter-md py-gutter-xs font-label text-label-sm">In Transit</span>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg">
+
+      <!-- Estimated Arrival Countdown Card -->
+      <!-- COMPONENT: card-elevated -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg bg-brand-magenta text-on-brand-magenta p-gutter-lg shadow-md flex items-center justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm opacity-90">Estimated Arrival</span>
+          <div class="flex items-baseline gap-gutter-xs">
+            <span data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile tabular-nums">12 min</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm opacity-90 tabular-nums">(9:42 PM)</span>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm opacity-95">Rider is 1.2 km away near Club Road, Vehari</p>
+        </div>
+        <span class="w-14 h-14 rounded-full bg-light-surface text-brand-magenta flex items-center justify-center shrink-0 shadow-sm">
+          <span class="material-symbols-outlined text-headline-lg">two_wheeler</span>
+        </span>
+      </section>
+
+      <!-- Delivery Status Timeline -->
+      <section class="rounded-lg bg-light-surface border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Delivery Progress</h2>
+
+        <ol class="flex flex-col gap-gutter-md">
+          <!-- Step 1: Order Placed -->
+          <li class="flex items-start gap-gutter-md">
+            <span class="w-8 h-8 rounded-full bg-light-tertiary-container text-light-tertiary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">check_circle</span>
+            </span>
+            <div class="flex-1 flex items-center justify-between pt-gutter-xs">
+              <div>
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Order Placed</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Confirmed by Lahore Karahi &amp; BBQ House</p>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">9:15 PM</span>
+            </div>
+          </li>
+
+          <!-- Step 2: Preparing -->
+          <li class="flex items-start gap-gutter-md">
+            <span class="w-8 h-8 rounded-full bg-light-tertiary-container text-light-tertiary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;">check_circle</span>
+            </span>
+            <div class="flex-1 flex items-center justify-between pt-gutter-xs">
+              <div>
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Preparing Food</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Freshly packed and sealed</p>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">9:24 PM</span>
+            </div>
+          </li>
+
+          <!-- Step 3: Rider on the Way (Active) -->
+          <li class="flex items-start gap-gutter-md">
+            <span class="w-8 h-8 rounded-full bg-brand-magenta text-on-brand-magenta flex items-center justify-center shrink-0 shadow-sm">
+              <span class="material-symbols-outlined text-title-md">two_wheeler</span>
+            </span>
+            <div class="flex-1 flex items-center justify-between pt-gutter-xs">
+              <div>
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-brand-magenta">Rider on the Way</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Usman Tariq picked up your order</p>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-brand-magenta">Live</span>
+            </div>
+          </li>
+
+          <!-- Step 4: Delivered -->
+          <li class="flex items-start gap-gutter-md opacity-50">
+            <span class="w-8 h-8 rounded-full bg-light-surface-container text-light-on-surface-variant flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md">home</span>
+            </span>
+            <div class="flex-1 flex items-center justify-between pt-gutter-xs">
+              <div>
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant">Delivered</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Handed over at your doorstep</p>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">~9:42 PM</span>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Rider Profile Card -->
+      <section class="rounded-lg bg-light-surface border border-light-outline-variant p-gutter-lg shadow-sm flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrB5393z4I5EqhKIhoBYoS-OE1F5jIOgRQLCJr3yN1iqWnhYi5kyy7Gsn2kzQvcagUOVMwMt7G5PAnn9kIw6cmSU_rRAYacv75DbtnOIvKkHL5lkuwAIljNLTQBAZwWhHlb2lMKxHQYpMchj3SFsk1UmGwAocc7Oz2uOyt094_3yYtR-7-wCvxaLFpmwXSJSSy_cOYVjCKzFO_SWlp7AqfWnsvUbnKlezWLQlEShQqmTr1D62GP_Tw" alt="Rider Usman Tariq" class="w-12 h-12 rounded-full object-cover border border-light-outline-variant shrink-0" data-stitch-original-src="c85a1353e6d82e2c===../../images/rider_avatar.jpg">
+          <div class="min-w-0">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Usman Tariq</h3>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-label-md text-warning" style="font-variation-settings: &#39;FILL&#39; 1;">star</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface tabular-nums">4.9</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">• Honda CD-70</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button type="button" aria-label="Chat with rider" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-secondary-container text-brand-magenta hover:bg-light-surface-container-high">
+            <span class="material-symbols-outlined text-title-md">chat_bubble</span>
+          </button>
+          <button type="button" aria-label="Call rider" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-brand-magenta text-on-brand-magenta shadow-sm hover:bg-light-primary">
+            <span class="material-symbols-outlined text-title-md">call</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Order Summary -->
+      <section class="rounded-lg bg-light-surface border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Order Summary</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Cash on Delivery</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm border-b border-light-outline-variant pb-gutter-md">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">1x Special Chicken Tikka Platter</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">PKR 1,240</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">1x Fresh Mint Margarita</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">PKR 240</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Total Paid</span>
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-brand-magenta tabular-nums">PKR 1,280</span>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Shared Bottom App Navigation -->
+    <nav aria-label="Main navigation" class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-30 bg-light-surface border-t border-light-outline-variant px-gutter-lg py-gutter-sm grid grid-cols-3 items-center shadow-sm">
+      <a href="../home-discovery/HomeDiscovery.html" class="flex flex-col items-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-headline-md">home</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+      </a>
+      <a href="../live-order-tracking/LiveOrderTracking.html" aria-current="page" class="flex flex-col items-center gap-gutter-xs text-brand-magenta">
+        <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;">receipt_long</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Orders</span>
+      </a>
+      <a href="../partner-dashboard/PartnerDashboard.html" class="flex flex-col items-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-headline-md">storefront</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Partner</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+</body></html>
