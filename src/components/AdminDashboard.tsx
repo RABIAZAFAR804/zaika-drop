@@ -4,6 +4,8 @@ import {
   BarChart3,
   Bike,
   Download,
+  Eye,
+  EyeOff,
   Lock,
   Percent,
   Plus,
@@ -129,11 +131,13 @@ export function AdminDashboard({
     loginWithEmail,
     setupAdminPassword,
     adminConfigured,
+    adminUsesEnvSecret,
     signingIn,
     authError,
     clearAuthError,
   } = useAuth();
   const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
 
   // Orders filter state
@@ -314,18 +318,35 @@ export function AdminDashboard({
             </label>
             <label className="block space-y-1 text-xs font-semibold text-light-on-surface">
               <span>{adminConfigured ? 'Password' : 'Choose Password (min 8 characters)'}</span>
-              <input
-                type="password"
-                required
-                minLength={adminConfigured ? 1 : 8}
-                value={adminPassword}
-                onChange={(e) => {
-                  clearAuthError();
-                  setAdminPassword(e.target.value);
-                }}
-                placeholder={adminConfigured ? 'Enter admin password' : 'Create strong password'}
-                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm font-normal text-light-on-surface focus:border-brand-magenta focus:outline-none"
-              />
+              <div className="flex items-center gap-2 rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
+                <input
+                  type={showAdminPassword ? 'text' : 'password'}
+                  required
+                  minLength={adminConfigured ? 1 : 8}
+                  value={adminPassword}
+                  onChange={(e) => {
+                    clearAuthError();
+                    setAdminPassword(e.target.value);
+                  }}
+                  placeholder={adminConfigured ? 'Enter admin password' : 'Create strong password'}
+                  className="w-full bg-transparent text-sm font-normal text-light-on-surface focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAdminPassword((prev) => !prev)}
+                  aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                  className="shrink-0 text-light-on-surface-variant hover:text-light-on-surface cursor-pointer"
+                >
+                  {showAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {adminConfigured && (
+                <p className="pt-0.5 text-[11px] font-normal leading-snug text-light-on-surface-variant">
+                  {adminUsesEnvSecret
+                    ? 'Use the ADMIN_PASSWORD from Settings → Secrets (not your Gmail password).'
+                    : 'Use the admin password created during first-time setup (not your Gmail password).'}
+                </p>
+              )}
             </label>
             <button
               type="submit"

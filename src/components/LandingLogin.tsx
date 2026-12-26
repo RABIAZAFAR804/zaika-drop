@@ -3,6 +3,8 @@ import {
   AlertCircle,
   ArrowRight,
   Clock,
+  Eye,
+  EyeOff,
   Loader2,
   Lock,
   Mail,
@@ -38,6 +40,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
     signUpWithEmail,
     setupAdminPassword,
     adminConfigured,
+    adminUsesEnvSecret,
     signingIn,
     authError,
     clearAuthError,
@@ -48,6 +51,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -296,7 +300,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
                 <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
                   <Lock className="h-4 w-4 shrink-0 text-light-on-surface-variant" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     minLength={mode === 'admin_setup' ? 8 : 6}
                     value={password}
@@ -304,7 +308,39 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
                     placeholder={mode === 'login' ? 'Enter password' : 'Create a strong password'}
                     className="w-full bg-transparent text-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="shrink-0 text-light-on-surface-variant hover:text-light-on-surface cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
+                {mode === 'login' &&
+                  email.trim().toLowerCase() === BRAND_CONFIG.adminEmail.toLowerCase() && (
+                    <p className="pt-0.5 text-[11px] leading-snug text-brand-magenta">
+                      {adminUsesEnvSecret
+                        ? 'Admin login uses the ADMIN_PASSWORD from Settings → Secrets (not your Gmail password).'
+                        : adminConfigured
+                        ? 'Use the admin password you created during first-time setup (not your Gmail password).'
+                        : 'Admin password is not set yet — use First-Time Admin Setup below.'}
+                    </p>
+                  )}
+                {mode === 'login' &&
+                  email.trim().toLowerCase() !== BRAND_CONFIG.adminEmail.toLowerCase() && (
+                    <p className="pt-0.5 text-[11px] text-light-on-surface-variant">
+                      New customer? Switch to{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signup')}
+                        className="font-bold text-brand-magenta underline cursor-pointer"
+                      >
+                        Create Account
+                      </button>{' '}
+                      first.
+                    </p>
+                  )}
               </label>
 
               <button

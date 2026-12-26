@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Loader2, ShoppingBag } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
+import { AuthModal } from './components/AuthModal';
 import { BottomNav } from './components/BottomNav';
 import { CartDrawer } from './components/CartDrawer';
 import { CustomizeModal } from './components/CustomizeModal';
 import { Footer } from './components/Footer';
 import { HomeDiscovery } from './components/HomeDiscovery';
-import { LandingLogin } from './components/LandingLogin';
 import { LiveOrderTracking } from './components/LiveOrderTracking';
 import { PartnerDashboard } from './components/PartnerDashboard';
 import { RestaurantMenu } from './components/RestaurantMenu';
@@ -105,7 +105,7 @@ function formatClock(date: Date): string {
 
 export default function App() {
   const { user, token, authReady } = useAuth();
-  const [guestMode, setGuestMode] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [initial] = useState<PersistedState>(() => loadState());
 
   const [screen, setScreen] = useState<Screen>('home');
@@ -625,10 +625,6 @@ export default function App() {
     );
   }
 
-  if (!user && !guestMode) {
-    return <LandingLogin onContinueAsGuest={() => setGuestMode(true)} />;
-  }
-
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-light-background text-light-on-background">
       <TopNavbar
@@ -639,7 +635,7 @@ export default function App() {
         onNavigate={navigate}
         onJumpHotDeals={handleJumpHotDeals}
         onOpenCart={() => setCartOpen(true)}
-        onOpenLogin={() => setGuestMode(false)}
+        onOpenLogin={() => setAuthModalOpen(true)}
       />
 
       {/* Main Content Wrapper — WhatsApp button stays docked strictly above Footer */}
@@ -804,6 +800,11 @@ export default function App() {
         onPromoChange={setPromoCode}
         onPlaceOrder={handlePlaceOrder}
         onBrowseHome={() => navigate('home')}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
       />
 
       {toast && (

@@ -10,11 +10,49 @@ const { Pool } = pg;
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_EMAIL = 'rabiazafar.web@gmail.com';
 const NEON_DATABASE_URL = (process.env.NEON_DATABASE_URL || '').trim();
-const ENV_ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || '').trim();
 const SESSION_SECRET =
   (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_PENDING_STATES = 1000;
+
+const STATE_COOKIE_NAME = 'oauth_state_nonce';
+const SESSION_COOKIE_NAME = 'zd_session';
+
+function getEnvAdminPassword(): string {
+  return (process.env.ADMIN_PASSWORD || '').trim();
+}
+
+function getGoogleClientId(): string {
+  return (process.env.GOOGLE_CLIENT_ID || '').trim();
+}
+
+function getGoogleClientSecret(): string {
+  return (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+}
+
+function getAppUrl(): string {
+  const raw = (process.env['APP_URL'] || `http://localhost:${PORT}`).trim();
+  return raw.replace(/\/+$/, '');
+}
+
+function getExpectedOrigin(): string {
+  return new URL(getAppUrl()).origin;
+}
+
+function getRedirectUri(): string {
+  return `${getAppUrl()}/auth/callback`;
+}
+
+function isAllowedRequestOrigin(originHeader: string | undefined): boolean {
+  if (!originHeader) return false;
+  try {
+    return originHeader === getExpectedOrigin();
+  } catch {
+    return false;
+  }
+}
 
 interface AuthUser {
   id: string;
@@ -30,6 +68,131 @@ interface StoredUser extends AuthUser {
 
 interface AuthenticatedRequest extends Request {
   authUser?: AuthUser;
+  authViaCookie?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Bounded globalThis OAuth State Store (Browser-Bound CSRF Protection)
+// ---------------------------------------------------------------------------
+interface PendingStateEntry {
+  nonceHash: string;
+  codeVerifier: string;
+  expiresAt: number;
+}
+
+const globalOAuth = globalThis as typeof globalThis & {
+  __zaikaOAuthStates?: Map<string, PendingStateEntry>;
+};
+const pendingStates = (globalOAuth.__zaikaOAuthStates ??= new Map());
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function createOAuthState(): { state: string; nonce: string; codeChallenge: string } {
+  const now = Date.now();
+  for (const [key, entry] of pendingStates.entries()) {
+    if (entry.expiresAt <= now) pendingStates.delete(key);
+  }
+  while (pendingStates.size >= MAX_PENDING_STATES) {
+    const oldest = pendingStates.keys().next().value;
+    if (!oldest) break;
+    pendingStates.delete(oldest);
+  }
+  const state = crypto.randomBytes(32).toString('hex');
+  const nonce = crypto.randomBytes(32).toString('hex');
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  pendingStates.set(state, {
+    nonceHash: sha256Hex(nonce),
+    codeVerifier,
+    expiresAt: now + STATE_TTL_MS,
+  });
+  return { state, nonce, codeChallenge };
+}
+
+function consumeOAuthState(
+  incomingState: string | undefined,
+  cookieNonce: string | undefined
+): string | null {
+  if (!incomingState || !cookieNonce) return null;
+  const entry = pendingStates.get(incomingState);
+  if (!entry) return null;
+  pendingStates.delete(incomingState); // Single-use
+  if (entry.expiresAt <= Date.now()) return null;
+
+  const expectedBuf = Buffer.from(entry.nonceHash, 'utf8');
+  const actualBuf = Buffer.from(sha256Hex(cookieNonce), 'utf8');
+  if (
+    expectedBuf.length !== actualBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, actualBuf)
+  ) {
+    return null;
+  }
+  return entry.codeVerifier;
+}
+
+function parseCookies(req: Request): Record<string, string> {
+  const out: Record<string, string> = {};
+  const header = req.headers.cookie;
+  if (!header) return out;
+  for (const pair of header.split(';')) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const key = pair.slice(0, idx).trim();
+    const val = pair.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function setCookieHeader(
+  res: Response,
+  name: string,
+  value: string,
+  opts: { maxAge: number; path: string }
+): void {
+  // Unpartitioned HttpOnly; Secure; SameSite=None required for popup <-> iframe cookies
+  const cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${opts.maxAge}; Path=${opts.path}; HttpOnly; Secure; SameSite=None`;
+  res.append('Set-Cookie', cookie);
+}
+
+function clearCookieHeader(res: Response, name: string, cookiePath: string): void {
+  const cookie = `${name}=; Max-Age=0; Path=${cookiePath}; HttpOnly; Secure; SameSite=None`;
+  res.append('Set-Cookie', cookie);
+}
+
+function renderOAuthCallbackHtml(success: boolean, errorMessage?: string): string {
+  const payload = success
+    ? { type: 'OAUTH_AUTH_SUCCESS' }
+    : { type: 'OAUTH_AUTH_ERROR', error: errorMessage || 'Authentication failed' };
+  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const statusText = success
+    ? 'Google sign-in successful. This window will close automatically.'
+    : 'Google sign-in could not be completed. You can close this window and try again.';
+
+  return `<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>ZaikaDrop Sign-In</title></head>
+  <body style="font-family:system-ui,sans-serif;padding:2rem;text-align:center;color:#0f172a;">
+    <script>
+      (function () {
+        var msg = ${safeJson};
+        if (window.opener) {
+          window.opener.postMessage(msg, window.location.origin);
+          window.close();
+        } else {
+          window.location.href = '/';
+        }
+      })();
+    </script>
+    <p>${statusText}</p>
+  </body>
+</html>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,10 +251,12 @@ async function ensureSchema(): Promise<void> {
   await schemaReadyPromise;
 }
 
-// In-memory fallback store used seamlessly when NEON_DATABASE_URL is not yet configured
 const memUsers = new Map<string, StoredUser>();
 const memRestaurants = new Map<string, Record<string, unknown>>();
-const memOrders = new Map<string, { userId: string | null; userEmail: string | null; payload: Record<string, unknown> }>();
+const memOrders = new Map<
+  string,
+  { userId: string | null; userEmail: string | null; payload: Record<string, unknown> }
+>();
 
 // ---------------------------------------------------------------------------
 // Password Hashing & HMAC Session Tokens
@@ -106,7 +271,7 @@ function verifyPassword(password: string, storedHash: string): boolean {
   const parts = storedHash.split(':');
   if (parts.length !== 2) return false;
   const [salt, hexKey] = parts;
-  if (!salt || !hexKey) return false;
+  if (!salt || !hexKey || salt === 'oauth') return false;
   try {
     const derived = crypto.scryptSync(password, salt, 64);
     const keyBuf = Buffer.from(hexKey, 'hex');
@@ -210,49 +375,92 @@ async function createUser(user: StoredUser): Promise<void> {
   memUsers.set(user.email, user);
 }
 
+async function upsertGoogleUser(email: string, displayName: string): Promise<AuthUser> {
+  const role: 'admin' | 'customer' = email === ADMIN_EMAIL ? 'admin' : 'customer';
+  const existing = await findUserByEmail(email);
+  if (existing) {
+    return {
+      id: existing.id,
+      email: existing.email,
+      displayName: existing.displayName || displayName,
+      role,
+    };
+  }
+  const newUser: StoredUser = {
+    id: `usr_g_${crypto.randomUUID()}`,
+    email,
+    displayName,
+    passwordHash: 'oauth:google',
+    role,
+    createdAt: new Date().toISOString(),
+  };
+  await createUser(newUser);
+  return { id: newUser.id, email: newUser.email, displayName: newUser.displayName, role };
+}
+
 async function isAdminConfigured(): Promise<boolean> {
-  if (ENV_ADMIN_PASSWORD.length > 0) return true;
+  if (getEnvAdminPassword().length > 0) return true;
   const existingAdmin = await findUserByEmail(ADMIN_EMAIL);
   return Boolean(existingAdmin);
 }
 
 // ---------------------------------------------------------------------------
-// Auth Middleware
+// Auth Middleware (Bearer token OR HttpOnly zd_session cookie + Origin CSRF)
 // ---------------------------------------------------------------------------
-function extractBearer(req: Request): string | null {
+function resolveAuthFromRequest(req: Request): { user: AuthUser | null; viaCookie: boolean } {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  const token = header.slice(7).trim();
-  return token.length > 0 ? token : null;
+  if (header && header.startsWith('Bearer ')) {
+    const token = header.slice(7).trim();
+    if (token) return { user: verifyToken(token), viaCookie: false };
+  }
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  if (cookieToken) {
+    return { user: verifyToken(cookieToken), viaCookie: true };
+  }
+  return { user: null, viaCookie: false };
 }
 
 function attachUser(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
-  const token = extractBearer(req);
-  if (token) {
-    req.authUser = verifyToken(token) ?? undefined;
+  const { user, viaCookie } = resolveAuthFromRequest(req);
+  if (user) {
+    req.authUser = user;
+    req.authViaCookie = viaCookie;
   }
   next();
 }
 
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const token = extractBearer(req);
-  const user = token ? verifyToken(token) : null;
+  const { user, viaCookie } = resolveAuthFromRequest(req);
   if (!user) {
     res.status(401).json({ error: 'Please sign in to continue.' });
     return;
   }
+  if (viaCookie && req.method !== 'GET' && req.method !== 'HEAD') {
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+  }
   req.authUser = user;
+  req.authViaCookie = viaCookie;
   next();
 }
 
 function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const token = extractBearer(req);
-  const user = token ? verifyToken(token) : null;
+  const { user, viaCookie } = resolveAuthFromRequest(req);
   if (!user || user.role !== 'admin' || user.email.toLowerCase() !== ADMIN_EMAIL) {
     res.status(403).json({ error: 'Admin access required.' });
     return;
   }
+  if (viaCookie && req.method !== 'GET' && req.method !== 'HEAD') {
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+  }
   req.authUser = user;
+  req.authViaCookie = viaCookie;
   next();
 }
 
@@ -260,21 +468,195 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
 // Express App
 // ---------------------------------------------------------------------------
 const app = express();
+app.set('trust proxy', 1); // Required behind AI Studio Nginx reverse proxy for Secure cookies
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
-// Public bootstrap check — reveals only whether admin account is claimed yet
+// Public bootstrap check
 app.get('/api/auth/bootstrap-status', async (_req: Request, res: Response) => {
   try {
     const adminConfigured = await isAdminConfigured();
-    res.json({ adminConfigured, databaseReady: hasNeon });
+    res.json({
+      adminConfigured,
+      adminUsesEnvSecret: getEnvAdminPassword().length > 0,
+      googleConfigured: Boolean(getGoogleClientId() && getGoogleClientSecret()),
+      databaseReady: hasNeon,
+    });
   } catch (err) {
     console.error('Bootstrap status error:', err);
     res.status(500).json({ error: 'Could not check authentication status.' });
   }
 });
 
-// Customer Sign Up
+// Restore cookie or bearer session seamlessly
+app.get('/api/auth/session', (req: Request, res: Response) => {
+  const { user } = resolveAuthFromRequest(req);
+  if (!user) {
+    res.json({ user: null, token: null });
+    return;
+  }
+  res.json({ user, token: signToken(user) });
+});
+
+// ---------------------------------------------------------------------------
+// Google OAuth 2.0 Popup Flow (Zero Firebase / Zero unauthorized-domain error)
+// ---------------------------------------------------------------------------
+app.get('/api/auth/google/url', (_req: Request, res: Response) => {
+  const clientId = getGoogleClientId();
+  const clientSecret = getGoogleClientSecret();
+  if (!clientId || !clientSecret) {
+    res.status(200).json({
+      configured: false,
+      redirectUri: getRedirectUri(),
+      error: 'Google OAuth credentials are not configured yet.',
+    });
+    return;
+  }
+
+  const { state, nonce, codeChallenge } = createOAuthState();
+  setCookieHeader(res, STATE_COOKIE_NAME, nonce, {
+    maxAge: 600,
+    path: '/auth/callback',
+  });
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: getRedirectUri(),
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+    prompt: 'select_account',
+  });
+
+  res.json({
+    configured: true,
+    url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
+  });
+});
+
+async function handleGoogleCallback(req: Request, res: Response) {
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  const providerError = typeof req.query.error === 'string' ? req.query.error : '';
+  const cookies = parseCookies(req);
+  const nonceCookie = cookies[STATE_COOKIE_NAME];
+
+  clearCookieHeader(res, STATE_COOKIE_NAME, '/auth/callback');
+
+  if (providerError || !code) {
+    res
+      .status(400)
+      .type('html')
+      .send(renderOAuthCallbackHtml(false, 'Google sign-in was cancelled.'));
+    return;
+  }
+
+  const codeVerifier = consumeOAuthState(state, nonceCookie);
+  if (!codeVerifier) {
+    res
+      .status(400)
+      .type('html')
+      .send(renderOAuthCallbackHtml(false, 'Sign-in session expired. Please try again.'));
+    return;
+  }
+
+  try {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: getGoogleClientId(),
+        client_secret: getGoogleClientSecret(),
+        redirect_uri: getRedirectUri(),
+        grant_type: 'authorization_code',
+        code_verifier: codeVerifier,
+      }),
+    });
+
+    if (!tokenRes.ok) {
+      res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'Google token verification failed.'));
+      return;
+    }
+
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'Could not complete Google sign-in.'));
+      return;
+    }
+
+    const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    });
+    if (!profileRes.ok) {
+      res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'Could not fetch Google profile.'));
+      return;
+    }
+
+    const profile = (await profileRes.json()) as {
+      email?: string;
+      name?: string;
+      email_verified?: boolean;
+    };
+    const email = normalizeEmail(profile.email);
+    if (!email || !profile.email_verified) {
+      res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'A verified Google email is required.'));
+      return;
+    }
+
+    const displayName =
+      typeof profile.name === 'string' && profile.name.trim()
+        ? profile.name.trim().slice(0, 80)
+        : email.split('@')[0];
+
+    const authUser = await upsertGoogleUser(email, displayName);
+    const sessionToken = signToken(authUser);
+    setCookieHeader(res, SESSION_COOKIE_NAME, sessionToken, {
+      maxAge: Math.floor(TOKEN_TTL_MS / 1000),
+      path: '/',
+    });
+
+    res.status(200).type('html').send(renderOAuthCallbackHtml(true));
+  } catch (err) {
+    console.error('Google OAuth callback error:', err);
+    res
+      .status(500)
+      .type('html')
+      .send(renderOAuthCallbackHtml(false, 'Google sign-in encountered an error.'));
+  }
+}
+
+app.get('/auth/callback', (req, res) => void handleGoogleCallback(req, res));
+app.get('/auth/callback/', (req, res) => void handleGoogleCallback(req, res));
+
+// Logout clears HttpOnly session cookie (CSRF Origin check when cookie-based)
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  const cookies = parseCookies(req);
+  if (cookies[SESSION_COOKIE_NAME] && !isAllowedRequestOrigin(req.headers.origin)) {
+    res.status(403).json({ error: 'Invalid request origin.' });
+    return;
+  }
+  clearCookieHeader(res, SESSION_COOKIE_NAME, '/');
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Email & Password Auth Routes
+// ---------------------------------------------------------------------------
 app.post('/api/auth/signup', async (req: Request, res: Response) => {
   try {
     const email = normalizeEmail(req.body?.email);
@@ -328,7 +710,6 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
   }
 });
 
-// One-time Admin First-Run Claim (only allowed when ENV_ADMIN_PASSWORD is empty & no admin exists yet)
 app.post('/api/auth/setup-admin', async (req: Request, res: Response) => {
   try {
     const email = normalizeEmail(req.body?.email || ADMIN_EMAIL);
@@ -375,7 +756,6 @@ app.post('/api/auth/setup-admin', async (req: Request, res: Response) => {
   }
 });
 
-// Email & Password Login (Customer or Admin)
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   try {
     const email = normalizeEmail(req.body?.email);
@@ -386,9 +766,9 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       return;
     }
 
-    // ADMIN_PASSWORD env override takes precedence for admin account
-    if (email === ADMIN_EMAIL && ENV_ADMIN_PASSWORD.length > 0) {
-      if (!verifyPlainSecret(password, ENV_ADMIN_PASSWORD)) {
+    const envAdminPassword = getEnvAdminPassword();
+    if (email === ADMIN_EMAIL && envAdminPassword.length > 0) {
+      if (!verifyPlainSecret(password, envAdminPassword)) {
         res.status(401).json({ error: 'Incorrect email or password.' });
         return;
       }

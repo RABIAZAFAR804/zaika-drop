@@ -216,11 +216,11 @@ export function TopNavbar({
             <button
               type="button"
               onClick={onOpenLogin}
-              aria-label="Login or Profile"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-light-outline-variant/80 bg-light-surface/75 px-3 text-xs font-semibold text-light-on-surface backdrop-blur-md transition-colors hover:border-brand-magenta hover:text-brand-magenta cursor-pointer"
+              aria-label="Sign in"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-brand-magenta/35 bg-light-secondary-container/80 px-3.5 text-xs font-bold text-brand-magenta backdrop-blur-md transition-all hover:bg-brand-magenta hover:text-on-brand-magenta sm:px-4 sm:text-sm cursor-pointer"
             >
-              <LogIn className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Login</span>
+              <LogIn className="h-4 w-4" />
+              <span>Sign In</span>
             </button>
           )}
 
