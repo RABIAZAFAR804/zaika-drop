@@ -7,6 +7,6 @@
 //
 // Required Vercel env vars: NEON_DATABASE_URL (Neon pooled connection
 // string), SESSION_SECRET, APP_URL. See README "Deploy on Vercel".
-import { app } from '../server';
+import { app } from '../server.js';
 
 export default app;
