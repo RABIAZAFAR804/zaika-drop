@@ -10,6 +10,8 @@ import {
   User,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { ACTIVE_MARKET } from '../config/markets';
+import { ACTIVE_LANGUAGE, LANGUAGES, setLanguage, t, type LanguageCode } from '../i18n/strings';
 import { useAuth } from '../contexts/AuthContext';
 import { Screen } from '../types/app';
 import { ThemePicker } from './ThemePicker';
@@ -74,14 +76,14 @@ export function TopNavbar({
           className="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-lg font-extrabold tracking-tight text-brand-magenta transition-opacity hover:opacity-85 sm:text-xl cursor-pointer"
         >
           <img
-            src="/logo.svg"
-            alt="ZaikaDrop logo"
+            src={BRAND_CONFIG.logoUrl}
+            alt={`${BRAND_CONFIG.name} logo`}
             className="h-9 w-9 rounded-xl object-cover shadow-sm ring-1 ring-white/25"
           />
           <span className="flex flex-col text-left leading-none">
             <span>{BRAND_CONFIG.name}</span>
             <span className="hidden text-[10px] font-semibold tracking-wide text-light-on-surface-variant sm:block">
-              Vehari · Food · Grocery · Care
+              {ACTIVE_MARKET.defaultCity} · {t('foodGroceryCare')}
             </span>
           </span>
         </button>
@@ -95,7 +97,7 @@ export function TopNavbar({
               className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold text-light-on-surface/90 transition-all hover:bg-light-surface/80 hover:text-brand-magenta cursor-pointer"
             >
               <Flame className="h-4 w-4 text-amber-500" />
-              <span>Hot Deals</span>
+              <span>{t('hotDeals')}</span>
             </button>
 
             <button
@@ -108,7 +110,7 @@ export function TopNavbar({
               }`}
             >
               <ReceiptText className="h-4 w-4" />
-              <span>My Orders</span>
+              <span>{t('myOrders')}</span>
               {activeOrderCount > 0 && (
                 <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-brand-magenta px-1.5 py-0.5 text-[10px] font-bold text-on-brand-magenta tabular-nums">
                   {activeOrderCount}
@@ -127,10 +129,23 @@ export function TopNavbar({
                 }`}
               >
                 <ShieldCheck className="h-4 w-4" />
-                <span>Admin Panel</span>
+                <span>{t('adminPanel')}</span>
               </button>
             )}
           </nav>
+
+          <select
+            aria-label="Language"
+            value={ACTIVE_LANGUAGE}
+            onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+            className="h-9 shrink-0 rounded-full border border-light-outline-variant/80 bg-light-surface/75 px-2 text-xs font-semibold text-light-on-surface cursor-pointer"
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
 
           <ThemePicker />
 
@@ -222,7 +237,7 @@ export function TopNavbar({
               className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-brand-magenta/35 bg-light-secondary-container/80 px-3.5 text-xs font-bold text-brand-magenta backdrop-blur-md transition-all hover:bg-brand-magenta hover:text-on-brand-magenta sm:px-4 sm:text-sm cursor-pointer"
             >
               <LogIn className="h-4 w-4" />
-              <span>Sign In</span>
+              <span>{t('signIn')}</span>
             </button>
           )}
 
@@ -233,7 +248,7 @@ export function TopNavbar({
             className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-magenta px-3.5 text-sm font-semibold text-on-brand-magenta shadow-md shadow-brand-magenta/20 transition-all hover:bg-brand-strong sm:gap-2 sm:px-4 cursor-pointer"
           >
             <ShoppingBag className="h-4 w-4" strokeWidth={2.3} />
-            <span className="tabular-nums">Cart ({cartCount})</span>
+            <span className="tabular-nums">{t('cart')} ({cartCount})</span>
           </button>
         </div>
       </div>

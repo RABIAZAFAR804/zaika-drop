@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Plus, Store, Upload, UtensilsCrossed } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { ACTIVE_MARKET } from '../config/markets';
 import {
   CITIES,
   MENU_CATEGORIES,
@@ -64,7 +65,7 @@ export function PartnerDashboard({
 
   // Add Restaurant form state
   const [restName, setRestName] = useState('');
-  const [restCity, setRestCity] = useState<City>('Vehari');
+  const [restCity, setRestCity] = useState<City>(ACTIVE_MARKET.defaultCity);
   const [restCuisine, setRestCuisine] = useState<Exclude<CuisineId, 'all'>>('biryani_desi');
   const [restTime, setRestTime] = useState('25-35 min');
   const [restFee, setRestFee] = useState('60');
@@ -366,7 +367,7 @@ export function PartnerDashboard({
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="p-rest-fee" className="text-xs font-semibold text-light-on-surface">
-                  Delivery Fee (Rs.)
+                  Delivery Fee ({ACTIVE_MARKET.currencySymbol})
                 </label>
                 <input
                   id="p-rest-fee"
@@ -537,7 +538,7 @@ export function PartnerDashboard({
               </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="d-price" className="text-xs font-semibold text-light-on-surface">
-                  Price (Rs.)
+                  Price ({ACTIVE_MARKET.currencySymbol})
                 </label>
                 <input
                   id="d-price"

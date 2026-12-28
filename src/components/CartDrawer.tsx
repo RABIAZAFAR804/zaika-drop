@@ -12,6 +12,7 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
+import { ACTIVE_MARKET } from '../config/markets';
 import { PROMO_RULES, SAVED_ADDRESSES, formatPKR } from '../data/seed';
 import {
   CartItem,
@@ -46,12 +47,9 @@ interface CartDrawerProps {
   onBrowseHome: () => void;
 }
 
-const PAYMENT_METHODS: { id: PaymentMethod; label: string; hint: string }[] = [
-  { id: 'Cash on Delivery', label: 'Cash on Delivery (COD)', hint: 'Pay rider at your doorstep' },
-  { id: 'JazzCash', label: 'JazzCash', hint: 'Instant mobile wallet checkout' },
-  { id: 'EasyPaisa', label: 'EasyPaisa', hint: 'Pay via EasyPaisa app or account' },
-  { id: 'Raast', label: 'Raast', hint: 'Instant zero-fee bank transfer via Raast ID' },
-];
+/** Payment options come from the active market (Raast/JazzCash only in PK). */
+const PAYMENT_METHODS: { id: PaymentMethod; label: string; hint: string }[] =
+  ACTIVE_MARKET.paymentMethods;
 
 export function CartDrawer({
   open,
@@ -180,7 +178,7 @@ export function CartDrawer({
     });
   };
 
-  const cityLabel = 'Vehari';
+  const cityLabel = ACTIVE_MARKET.defaultCity;
 
   return (
     <div

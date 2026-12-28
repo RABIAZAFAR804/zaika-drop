@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { ACTIVE_MARKET } from '../config/markets';
 import { Screen } from '../types/app';
 import { WhatsAppButton } from './WhatsAppButton';
 
@@ -56,20 +57,20 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
               <img
-                src="/logo.svg"
-                alt="ZaikaDrop logo"
+                src={BRAND_CONFIG.logoUrl}
+                alt={`${BRAND_CONFIG.name} logo`}
                 className="h-10 w-10 rounded-xl object-cover shadow-sm ring-1 ring-white/25"
               />
               <div>
                 <p className="font-display text-xl font-extrabold tracking-tight text-white">
                   {BRAND_CONFIG.name}
                 </p>
-                <p className="text-[11px] font-medium text-white/80">Vehari&apos;s local delivery</p>
+                <p className="text-[11px] font-medium text-white/80">{ACTIVE_MARKET.defaultCity}&apos;s local delivery</p>
               </div>
             </div>
             <p className="max-w-xs text-sm leading-relaxed text-white/85">
               Fresh biryani, karahi, fast food, daily groceries, farm produce, sweets, and
-              medicines delivered fast across Vehari.
+              medicines delivered fast across {ACTIVE_MARKET.defaultCity}.
             </p>
             <div className="space-y-1.5 pt-1 text-xs text-white/85">
               <p className="flex items-center gap-2 tabular-nums">
@@ -134,13 +135,13 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
             </ul>
           </div>
 
-          {/* Vehari Delivery Areas */}
+          {/* Delivery areas / service cities */}
           <div className="space-y-3">
             <h3 className="font-headline text-sm font-bold uppercase tracking-wider text-white">
-              Delivering in Vehari
+              Delivering in {ACTIVE_MARKET.defaultCity}
             </h3>
             <ul className="grid grid-cols-1 gap-2 text-sm text-white/85 sm:grid-cols-2 lg:grid-cols-1">
-              {VEHARI_AREAS.map((area) => (
+              {(ACTIVE_MARKET.defaultCity === 'Vehari' ? VEHARI_AREAS : ACTIVE_MARKET.cities).map((area) => (
                 <li key={area} className="inline-flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-white/70" />
                   <span>{area}</span>
@@ -207,7 +208,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
           <p>
             © {new Date().getFullYear()} {BRAND_CONFIG.name}. All rights reserved.
           </p>
-          <p>Serving Vehari · Cash on Delivery, JazzCash, EasyPaisa &amp; Raast</p>
+          <p>Serving {ACTIVE_MARKET.defaultCity} · {ACTIVE_MARKET.paymentMethods.map((m) => m.label).join(', ')}</p>
         </div>
       </div>
 
@@ -247,7 +248,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
               />
             </div>
             <p className="mt-4 text-xs font-medium text-slate-600">
-              Point your phone camera here to open the live {BRAND_CONFIG.name} web app in Vehari.
+              Point your phone camera here to open the live {BRAND_CONFIG.name} web app in {ACTIVE_MARKET.defaultCity}.
             </p>
             <button
               type="button"

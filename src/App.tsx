@@ -74,7 +74,7 @@ function loadState(): PersistedState {
             ? parsed.orders
             : INITIAL_ORDERS,
         messages: Array.isArray(parsed.messages) ? parsed.messages : INITIAL_CHAT_MESSAGES,
-        selectedCity: 'Vehari',
+        selectedCity: BRAND_CONFIG.defaultCity,
         kitchenOpen: typeof parsed.kitchenOpen === 'boolean' ? parsed.kitchenOpen : true,
         promoCode: typeof parsed.promoCode === 'string' ? parsed.promoCode : '',
         commissionRate:
@@ -374,7 +374,7 @@ export default function App() {
       id: newId,
       restaurantId: cart[0].restaurantId,
       restaurantName: cart[0].restaurantName,
-      city: rest?.city ?? 'Vehari',
+      city: rest?.city ?? BRAND_CONFIG.defaultCity,
       customerName: payload.customerName,
       customerPhone: payload.customerPhone,
       address: payload.address,

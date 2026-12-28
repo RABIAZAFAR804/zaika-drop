@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { ACTIVE_MARKET } from '../config/markets';
 import { CUISINES, FLASH_DEALS, MEAL_TIMES, PROMO_BANNERS, formatPKR } from '../data/seed';
 import {
   CityFilter,
@@ -112,7 +113,7 @@ export function HomeDiscovery({
     const query = searchQuery.trim().toLowerCase();
     return restaurants
       .map((r) => {
-        const matchesCity = r.city === 'Vehari';
+        const matchesCity = r.city === ACTIVE_MARKET.defaultCity;
         const matchesCuisine = selectedCuisine === 'all' || r.cuisines.includes(selectedCuisine);
         const matchesMealTime =
           selectedMealTime === 'all' ||
@@ -151,7 +152,7 @@ export function HomeDiscovery({
     const list: { restaurant: Restaurant; item: MenuItem }[] = [];
 
     restaurants
-      .filter((r) => r.city === 'Vehari' && r.cuisines.includes(selectedCuisine))
+      .filter((r) => r.city === ACTIVE_MARKET.defaultCity && r.cuisines.includes(selectedCuisine))
       .forEach((restaurant) => {
         restaurant.items.forEach((item) => {
           const mealOk =
@@ -208,7 +209,7 @@ export function HomeDiscovery({
         <div className="flex items-center gap-2 lg:shrink-0">
           <div className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-low px-4 text-sm font-semibold text-light-on-surface">
             <MapPin className="h-4 w-4 text-brand-magenta" strokeWidth={2.3} />
-            <span>Vehari</span>
+            <span>{ACTIVE_MARKET.defaultCity}</span>
           </div>
 
           <div
@@ -363,7 +364,7 @@ export function HomeDiscovery({
                 {activeCategoryMeta.label}
               </h1>
               <p className="text-xs font-medium text-light-on-surface-variant sm:text-sm">
-                Showing only {activeCategoryMeta.label} in Vehari ·{' '}
+                Showing only {activeCategoryMeta.label} in {ACTIVE_MARKET.defaultCity} ·{' '}
                 <span className="font-semibold text-brand-magenta tabular-nums">
                   {categoryDishes.length} official items
                 </span>{' '}
@@ -600,8 +601,8 @@ export function HomeDiscovery({
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-headline text-xl font-extrabold text-light-on-surface md:text-2xl">
             {isAll
-              ? 'Popular Restaurants & Stores in Vehari'
-              : `${activeCategoryMeta.label} Stores in Vehari`}
+              ? `Popular Restaurants & Stores in ${ACTIVE_MARKET.defaultCity}`
+              : `${activeCategoryMeta.label} Stores in ${ACTIVE_MARKET.defaultCity}`}
           </h2>
           <span className="shrink-0 rounded-full bg-light-secondary-container px-3 py-1 text-xs font-bold text-brand-magenta tabular-nums">
             {results.length} {results.length === 1 ? 'store' : 'stores'} open
@@ -615,12 +616,12 @@ export function HomeDiscovery({
               No restaurants or stores matched
             </h3>
             <p className="mt-1 text-sm text-light-on-surface-variant">
-              Try another keyword, category, or meal time in Vehari.
+              Try another keyword, category, or meal time in {ACTIVE_MARKET.defaultCity}.
             </p>
             <button
               type="button"
               onClick={() => {
-                onCityChange('Vehari');
+                onCityChange(ACTIVE_MARKET.defaultCity);
                 onCuisineChange('all');
                 onMealTimeChange('all');
                 onSearchChange('');
@@ -719,7 +720,7 @@ export function HomeDiscovery({
         <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-brand-magenta">
-              {BRAND_CONFIG.name} Vehari Network
+              {BRAND_CONFIG.name} {ACTIVE_MARKET.defaultCity} Network
             </p>
             <h2 className="font-headline text-xl font-extrabold text-light-on-surface md:text-2xl">
               Partner With Us &amp; Explore Stores
@@ -745,7 +746,7 @@ export function HomeDiscovery({
                 Add Your Restaurant / Store
               </h3>
               <p className="text-xs leading-relaxed text-light-on-surface-variant">
-                Register your Vehari restaurant, bakery, grocery mart, or pharmacy and publish your
+                Register your {ACTIVE_MARKET.defaultCity} restaurant, bakery, grocery mart, or pharmacy and publish your
                 menu live on {BRAND_CONFIG.name}.
               </p>
             </div>
@@ -769,7 +770,7 @@ export function HomeDiscovery({
                 Registered Restaurants &amp; Stores
               </h3>
               <p className="text-xs leading-relaxed text-light-on-surface-variant">
-                Browse all {restaurants.length} verified partners in Vehari across 7 official food,
+                Browse all {restaurants.length} verified partners in {ACTIVE_MARKET.defaultCity} across 7 official food,
                 grocery, produce &amp; care categories.
               </p>
             </div>
@@ -798,8 +799,8 @@ export function HomeDiscovery({
               </h3>
               <p className="text-xs leading-relaxed text-light-on-surface-variant">
                 {isAdmin
-                  ? 'View order listings, platform commission reports, store payouts, and Vehari delivery analytics.'
-                  : 'Need help with a bulk order, rider registration, or partner inquiry? Reach our Vehari team anytime.'}
+                  ? 'View order listings, platform commission reports, store payouts, and {ACTIVE_MARKET.defaultCity} delivery analytics.'
+                  : 'Need help with a bulk order, rider registration, or partner inquiry? Reach our {ACTIVE_MARKET.defaultCity} team anytime.'}
               </p>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-magenta group-hover:translate-x-0.5 transition-transform">

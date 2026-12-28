@@ -14,6 +14,7 @@ import {
   SavedAddress,
   SizeOption,
 } from '../types/app';
+import { ACTIVE_MARKET, formatMoney } from '../config/markets';
 
 export const IMAGES = {
   karahi: '/src/assets/images/rest_karahi_cover_1797834215978.jpg',
@@ -40,7 +41,7 @@ export const PRESET_COVERS: { label: string; url: string }[] = [
   { label: 'Pharmacy & Care', url: IMAGES.pharmacy },
 ];
 
-export const CITIES: City[] = ['Vehari'];
+export const CITIES: City[] = ACTIVE_MARKET.cities;
 
 export const CUISINES: { id: CuisineId; label: string; tint: string }[] = [
   { id: 'all', label: 'All', tint: 'text-emerald-700 dark:text-emerald-300' },
@@ -84,8 +85,8 @@ export const PROMO_BANNERS: PromoBanner[] = [
     id: 'promo-freedel',
     badge: 'LIMITED',
     code: 'FREEDEL',
-    title: 'Free Delivery Across Vehari',
-    subtitle: 'On orders above Rs. 500',
+    title: `Free Delivery Across ${ACTIVE_MARKET.defaultCity}`,
+    subtitle: `On orders above ${formatMoney(ACTIVE_MARKET.freeDeliveryThreshold)}`,
     variant: 'deep',
     icon: 'delivery',
   },
@@ -206,7 +207,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'al-rehmat-biryani',
     name: 'Al-Rehmat Biryani & Desi Dastarkhwan',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['biryani_desi'],
     cuisineLabel: 'Biryani · Pulao · Nashta',
     mealTimes: ['breakfast', 'lunch', 'chai_snacks', 'midnight'],
@@ -234,7 +235,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'vehari-karahi-bbq',
     name: 'Royal Karahi & Charcoal BBQ',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['biryani_desi'],
     cuisineLabel: 'Karahi · Seekh Kabab · Tikka',
     mealTimes: ['lunch', 'midnight'],
@@ -260,7 +261,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'vehari-crunch',
     name: 'Crunch Craft Fast Food & Grill',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['fast_food'],
     cuisineLabel: 'Zinger · Burgers · Fries · Wok',
     mealTimes: ['lunch', 'chai_snacks', 'midnight'],
@@ -294,7 +295,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'crust-oven-vehari',
     name: 'OvenCraft Artisan Pizza',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['pizza'],
     cuisineLabel: 'Pizza · Crown Crust · Sides',
     mealTimes: ['lunch', 'chai_snacks', 'midnight'],
@@ -328,7 +329,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'kisan-grocery-mart',
     name: 'Kisan Daily Grocery Mart',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['grocery'],
     cuisineLabel: 'Grocery · Pantry · Dairy & Eggs',
     mealTimes: ['breakfast', 'lunch', 'chai_snacks'],
@@ -362,7 +363,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'green-basket-produce',
     name: 'Green Basket Fresh Fruits & Veg',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['fresh_produce'],
     cuisineLabel: 'Fresh Fruits · Organic Sabzi',
     mealTimes: ['breakfast', 'lunch', 'chai_snacks'],
@@ -396,7 +397,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'mithai-crumb-bakery',
     name: 'Mithai & Crumb Sweets Bakery',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['sweets_bakery'],
     cuisineLabel: 'Sweets · Cakes · Chai Snacks',
     mealTimes: ['breakfast', 'chai_snacks', 'midnight'],
@@ -430,7 +431,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'sehat-care-pharmacy',
     name: 'Sehat Care Express Pharmacy',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     cuisines: ['medicines'],
     cuisineLabel: 'Medicines · Vitamins · First Aid',
     mealTimes: ['breakfast', 'lunch', 'chai_snacks', 'midnight'],
@@ -473,7 +474,7 @@ export const FLASH_DEALS: FlashDeal[] = [
     originalPrice: 690,
     dealPrice: 490,
     discountBadge: '30% OFF',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     mealTimes: ['lunch', 'midnight'],
   },
   {
@@ -487,7 +488,7 @@ export const FLASH_DEALS: FlashDeal[] = [
     originalPrice: 740,
     dealPrice: 550,
     discountBadge: '25% OFF',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     mealTimes: ['lunch', 'midnight'],
   },
   {
@@ -501,7 +502,7 @@ export const FLASH_DEALS: FlashDeal[] = [
     originalPrice: 1350,
     dealPrice: 990,
     discountBadge: '27% OFF',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     mealTimes: ['lunch', 'midnight'],
   },
   {
@@ -515,7 +516,7 @@ export const FLASH_DEALS: FlashDeal[] = [
     originalPrice: 1890,
     dealPrice: 1490,
     discountBadge: '21% OFF',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     mealTimes: ['breakfast', 'lunch'],
   },
   {
@@ -529,7 +530,7 @@ export const FLASH_DEALS: FlashDeal[] = [
     originalPrice: 920,
     dealPrice: 690,
     discountBadge: '25% OFF',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     mealTimes: ['breakfast', 'lunch'],
   },
   {
@@ -543,7 +544,7 @@ export const FLASH_DEALS: FlashDeal[] = [
     originalPrice: 700,
     dealPrice: 520,
     discountBadge: '26% OFF',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     mealTimes: ['chai_snacks', 'midnight'],
   },
 ];
@@ -560,7 +561,7 @@ export const INITIAL_ORDERS: Order[] = [
     id: 'ZD-4821',
     restaurantId: 'al-rehmat-biryani',
     restaurantName: 'Al-Rehmat Biryani & Desi Dastarkhwan',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     customerName: 'Ayesha Khan',
     customerPhone: '0300-5551234',
     address: 'House 14-B, Street 4, Model Town, Vehari',
@@ -604,7 +605,7 @@ export const INITIAL_ORDERS: Order[] = [
     id: 'ZD-4824',
     restaurantId: 'kisan-grocery-mart',
     restaurantName: 'Kisan Daily Grocery Mart',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     customerName: 'Salman Tariq',
     customerPhone: '0304-9981122',
     address: 'Street 2, Club Road, Vehari',
@@ -639,7 +640,7 @@ export const INITIAL_ORDERS: Order[] = [
     id: 'ZD-4827',
     restaurantId: 'crust-oven-vehari',
     restaurantName: 'OvenCraft Artisan Pizza',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     customerName: 'Hina Fatima',
     customerPhone: '0333-4421009',
     address: 'College Road, Near Degree College, Vehari',
@@ -673,7 +674,7 @@ export const INITIAL_ORDERS: Order[] = [
     id: 'ZD-4829',
     restaurantId: 'sehat-care-pharmacy',
     restaurantName: 'Sehat Care Express Pharmacy',
-    city: 'Vehari',
+    city: ACTIVE_MARKET.defaultCity,
     customerName: 'Faisal Mahmood',
     customerPhone: '0302-7765432',
     address: 'DHQ Colony, Block B, Vehari',
@@ -723,9 +724,16 @@ export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
   },
 ];
 
+/**
+ * Format an amount in the active market's currency.
+ * Named formatPKR historically; now market-aware (PK default unchanged
+ * apart from "Rs 500" Intl styling). Prefer formatMoney in new code.
+ */
 export function formatPKR(amount: number): string {
-  return `Rs. ${Math.round(amount).toLocaleString('en-US')}`;
+  return formatMoney(amount);
 }
+
+export { formatMoney };
 
 export function createStarterMenuForCuisine(
   restaurantId: string,

@@ -7,7 +7,7 @@ interface WhatsAppButtonProps {
 export function WhatsAppButton({ className = '' }: WhatsAppButtonProps) {
   const digits = BRAND_CONFIG.supportPhone.replace(/\D/g, '');
   const message = encodeURIComponent(
-    `Assalam-o-Alaikum ${BRAND_CONFIG.name}! I need help with my order in Vehari.`
+    `Assalam-o-Alaikum ${BRAND_CONFIG.name}! I need help with my order in ${BRAND_CONFIG.defaultCity}.`
   );
   const href = `https://wa.me/${digits}?text=${message}`;
 

@@ -33,6 +33,7 @@ import {
   createStarterMenuForCuisine,
   formatPKR,
 } from '../data/seed';
+import { ACTIVE_MARKET } from '../config/markets';
 import {
   CuisineId,
   MenuCategory,
@@ -149,7 +150,7 @@ export function AdminDashboard({
   const [storeName, setStoreName] = useState('');
   const [storeCuisine, setStoreCuisine] = useState<Exclude<CuisineId, 'all'>>('biryani_desi');
   const [storeCuisineLabel, setStoreCuisineLabel] = useState('Biryani · Karahi · Desi');
-  const [storeAddress, setStoreAddress] = useState('Club Road, Vehari');
+  const [storeAddress, setStoreAddress] = useState(`Main Street, ${ACTIVE_MARKET.defaultCity}`);
   const [storeDeliveryTime, setStoreDeliveryTime] = useState('25-35 min');
   const [storeDeliveryFee, setStoreDeliveryFee] = useState('0');
   const [storeMinOrder, setStoreMinOrder] = useState('350');
@@ -220,7 +221,7 @@ export function AdminDashboard({
   }, [orders]);
 
   const paymentBreakdown = useMemo(() => {
-    const methods: PaymentMethod[] = ['Cash on Delivery', 'JazzCash', 'EasyPaisa', 'Raast'];
+    const methods: PaymentMethod[] = ACTIVE_MARKET.paymentMethods.map((m) => m.id);
     const totals = new Map<PaymentMethod, number>(methods.map((m) => [m, 0]));
     validOrders.forEach((o) => {
       totals.set(o.paymentMethod, (totals.get(o.paymentMethod) ?? 0) + o.total);
@@ -388,9 +389,9 @@ export function AdminDashboard({
         'Mode',
         'Status',
         'Payment',
-        'Subtotal (PKR)',
-        'Discount (PKR)',
-        'Total (PKR)',
+        `Subtotal (${ACTIVE_MARKET.currencyCode})`,
+        `Discount (${ACTIVE_MARKET.currencyCode})`,
+        `Total (${ACTIVE_MARKET.currencyCode})`,
         `Commission (${commissionRate}%)`,
         'Placed At',
       ],
@@ -420,9 +421,9 @@ export function AdminDashboard({
         'Store Name',
         'Category',
         'Orders',
-        'Gross Sales (PKR)',
-        `Commission @ ${commissionRate}% (PKR)`,
-        'Net Payout (PKR)',
+        `Gross Sales (${ACTIVE_MARKET.currencyCode})`,
+        `Commission @ ${commissionRate}% (${ACTIVE_MARKET.currencyCode})`,
+        `Net Payout (${ACTIVE_MARKET.currencyCode})`,
       ],
       storeFinancials.map((row) => [
         row.restaurant.id,
@@ -454,10 +455,10 @@ export function AdminDashboard({
     const newStore: Restaurant = {
       id,
       name: trimmed,
-      city: 'Vehari',
+      city: ACTIVE_MARKET.defaultCity,
       cuisines: [storeCuisine],
       cuisineLabel: label,
-      address: storeAddress.trim() || 'Vehari, Punjab',
+      address: storeAddress.trim() || ACTIVE_MARKET.defaultCity,
       rating: 4.8,
       reviewCount: 'New',
       deliveryTime: storeDeliveryTime.trim() || '25-35 min',
@@ -483,14 +484,14 @@ export function AdminDashboard({
     const trimmedName = dishName.trim();
     const priceNum = Number(dishPrice);
     if (!trimmedName || !priceNum || priceNum <= 0) {
-      setDishFeedback('Enter a valid item name and price in PKR.');
+      setDishFeedback(`Enter a valid item name and price in ${ACTIVE_MARKET.currencyCode}.`);
       return;
     }
     const newItem: MenuItem = {
       id: `${dishStoreId}-item-${Date.now()}`,
       restaurantId: dishStoreId,
       name: trimmedName,
-      description: dishDescription.trim() || 'Freshly prepared and packed for Vehari delivery.',
+      description: dishDescription.trim() || `Freshly prepared and packed for ${ACTIVE_MARKET.defaultCity} delivery.`,
       price: Math.round(priceNum),
       image: dishImage,
       category: dishCategory,
@@ -527,7 +528,7 @@ export function AdminDashboard({
             {BRAND_CONFIG.name} Command Center
           </h1>
           <p className="text-xs text-white/85 sm:text-sm">
-            Signed in as {user?.email} · Vehari operations, commissions &amp; analytics
+            Signed in as {user?.email} · {ACTIVE_MARKET.defaultCity} operations, commissions &amp; analytics
           </p>
         </div>
 
@@ -625,7 +626,7 @@ export function AdminDashboard({
                   Revenue by Category
                 </h2>
                 <span className="text-xs font-medium text-light-on-surface-variant">
-                  Vehari PKR
+                  {ACTIVE_MARKET.defaultCity} {ACTIVE_MARKET.currencyCode}
                 </span>
               </div>
               <div className="space-y-3">
@@ -706,7 +707,7 @@ export function AdminDashboard({
           <section className="overflow-hidden rounded-2xl border border-light-outline-variant bg-light-surface shadow-sm">
             <div className="flex items-center justify-between border-b border-light-outline-variant px-5 py-4">
               <h2 className="font-headline text-base font-extrabold text-light-on-surface">
-                Top Performing Vehari Stores
+                Top Performing {ACTIVE_MARKET.defaultCity} Stores
               </h2>
               <button
                 type="button"
@@ -796,10 +797,11 @@ export function AdminDashboard({
                 className="rounded-full border border-light-outline-variant bg-light-surface px-3.5 py-2 text-xs font-semibold text-light-on-surface focus:outline-none"
               >
                 <option value="all">All Payments</option>
-                <option value="Cash on Delivery">Cash on Delivery</option>
-                <option value="JazzCash">JazzCash</option>
-                <option value="EasyPaisa">EasyPaisa</option>
-                <option value="Raast">Raast</option>
+                {ACTIVE_MARKET.paymentMethods.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -910,7 +912,7 @@ export function AdminDashboard({
                 Platform Commission Rate
               </h2>
               <p className="text-xs text-light-on-surface-variant">
-                Applies across all Vehari restaurants, grocery marts, bakeries &amp; pharmacies.
+                Applies across all {ACTIVE_MARKET.defaultCity} restaurants, grocery marts, bakeries &amp; pharmacies.
                 Saved automatically in your browser.
               </p>
             </div>
@@ -1035,7 +1037,7 @@ export function AdminDashboard({
               <div className="flex items-center gap-2">
                 <Plus className="h-5 w-5 text-brand-magenta" />
                 <h2 className="font-headline text-base font-extrabold text-light-on-surface">
-                  Register New Vehari Store
+                  Register New {ACTIVE_MARKET.defaultCity} Store
                 </h2>
               </div>
 
@@ -1046,7 +1048,7 @@ export function AdminDashboard({
                     required
                     value={storeName}
                     onChange={(e) => setStoreName(e.target.value)}
-                    placeholder="e.g. Royal Charga House Vehari"
+                    placeholder={`e.g. Royal Charga House ${ACTIVE_MARKET.defaultCity}`}
                     className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm font-normal focus:border-brand-magenta focus:outline-none"
                   />
                 </label>
@@ -1081,11 +1083,11 @@ export function AdminDashboard({
                 </label>
 
                 <label className="space-y-1 text-xs font-semibold text-light-on-surface sm:col-span-2">
-                  <span>Vehari Street Address</span>
+                  <span>{ACTIVE_MARKET.defaultCity} Street Address</span>
                   <input
                     value={storeAddress}
                     onChange={(e) => setStoreAddress(e.target.value)}
-                    placeholder="Club Road, Near Press Club, Vehari"
+                    placeholder={`Main Street, Near City Center, ${ACTIVE_MARKET.defaultCity}`}
                     className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm font-normal focus:border-brand-magenta focus:outline-none"
                   />
                 </label>
@@ -1101,7 +1103,7 @@ export function AdminDashboard({
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1 text-xs font-semibold text-light-on-surface">
-                    <span>Fee (Rs.)</span>
+                    <span>Fee ({ACTIVE_MARKET.currencySymbol})</span>
                     <input
                       type="number"
                       min={0}
@@ -1111,7 +1113,7 @@ export function AdminDashboard({
                     />
                   </label>
                   <label className="space-y-1 text-xs font-semibold text-light-on-surface">
-                    <span>Min (Rs.)</span>
+                    <span>Min ({ACTIVE_MARKET.currencySymbol})</span>
                     <input
                       type="number"
                       min={0}
@@ -1202,7 +1204,7 @@ export function AdminDashboard({
                 </label>
 
                 <label className="space-y-1 text-xs font-semibold text-light-on-surface">
-                  <span>Price (PKR)</span>
+                  <span>Price ({ACTIVE_MARKET.currencyCode})</span>
                   <input
                     required
                     type="number"
@@ -1338,7 +1340,7 @@ export function AdminDashboard({
               <div className="flex items-center gap-2">
                 <Bike className="h-5 w-5 text-brand-magenta" />
                 <h2 className="font-headline text-base font-extrabold text-light-on-surface">
-                  Vehari Delivery Riders Roster
+                  {ACTIVE_MARKET.defaultCity} Delivery Riders Roster
                 </h2>
               </div>
               <span className="rounded-full bg-light-secondary-container px-2.5 py-0.5 text-xs font-bold text-brand-magenta">
@@ -1429,7 +1431,7 @@ export function AdminDashboard({
                   {BRAND_CONFIG.supportEmail}
                 </p>
                 <p>
-                  <strong className="text-light-on-surface">Service City:</strong> Vehari, Punjab
+                  <strong className="text-light-on-surface">Service City:</strong> {ACTIVE_MARKET.defaultCity}, {ACTIVE_MARKET.countryName}
                 </p>
               </div>
             </article>

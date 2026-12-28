@@ -2,9 +2,10 @@ export type Screen = 'home' | 'menu' | 'tracking' | 'partner' | 'admin';
 
 export type OrderMode = 'delivery' | 'pickup';
 
-export type City = 'Vehari';
+/** City name in the active market (see src/config/markets.ts). */
+export type City = string;
 
-export type CityFilter = 'Vehari';
+export type CityFilter = string;
 
 export type CuisineId =
   | 'all'
@@ -109,7 +110,14 @@ export type OrderStatus =
   | 'delivered'
   | 'declined';
 
-export type PaymentMethod = 'Cash on Delivery' | 'JazzCash' | 'EasyPaisa' | 'Raast';
+/** Known PK methods + any market-defined method id (markets.ts). */
+export type PaymentMethod =
+  | 'Cash on Delivery'
+  | 'JazzCash'
+  | 'EasyPaisa'
+  | 'Raast'
+  | 'Card'
+  | (string & {});
 
 export interface OrderItemSummary {
   menuItemId?: string;

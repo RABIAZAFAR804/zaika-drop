@@ -1,6 +1,9 @@
 # ZaikaDrop
 
-Food, fresh groceries and medicines delivered in Vehari, Pakistan.
+Food, fresh groceries and medicines delivered locally — a white-label,
+multi-market delivery platform. The default deployment is ZaikaDrop in
+Vehari, Pakistan; the same codebase can be rebranded and launched in
+another country by configuration (see "White-label / multinational").
 Customers can browse restaurants and stores, place orders and track them;
 the admin can manage listings and move orders through
 `confirmed → preparing → picked_up → delivered`.
@@ -82,3 +85,65 @@ Check the server and database connection at `GET /api/health`.
 - Rider chat and live map movement in the tracking screen are simulated;
   real rider assignment/GPS is not wired up.
 - Auth rate limiting is in-memory, so it is per server instance.
+
+## White-label / multinational — any city, any country
+
+One deployment serves one city/market, but that city can be **anywhere
+in the world** and is set purely by `.env` — no code changes. Branding
+lives in `src/config/brand.ts`, market logic in `src/config/markets.ts`.
+
+Preset shortcuts: **PK** (Pakistan, PKR, Raast/JazzCash/EasyPaisa),
+**AE** (UAE, AED, VAT 5%), **SA** (Saudi Arabia, SAR, VAT 15%, Arabic
+default), **GB** (UK, GBP, VAT 20%) and **US** (USD). For any other
+country, set `VITE_COUNTRY_CODE` + `VITE_CITY`; currency symbol, country
+name and formatting come from the browser's `Intl` APIs, with sensible
+defaults (currency/dial code/timezone) for common buyer countries.
+Every value can be overridden: `VITE_CITIES`, `VITE_CURRENCY`,
+`VITE_LOCALE`, `VITE_DIAL_CODE`, `VITE_TIMEZONE`, `VITE_TAX_LABEL`,
+`VITE_TAX_RATE`, `VITE_DELIVERY_FEE`, `VITE_FREE_DELIVERY_THRESHOLD`.
+Overrides also apply on top of a preset (e.g. `VITE_MARKET=PK` +
+`VITE_CITY=Multan` sells in Multan with PKR/Raast).
+
+Examples (`.env`, then rebuild with `bun run build`):
+
+```bash
+# Toronto, Canada
+VITE_COUNTRY_CODE=CA
+VITE_CITY=Toronto
+VITE_CITIES=Toronto,Mississauga,Scarborough
+VITE_CURRENCY=CAD
+VITE_LOCALE=en-CA
+VITE_DIAL_CODE=+1
+VITE_TIMEZONE=America/Toronto
+VITE_TAX_LABEL=HST
+VITE_TAX_RATE=13
+VITE_DELIVERY_FEE=4.99
+VITE_FREE_DELIVERY_THRESHOLD=40
+VITE_BRAND_NAME=BuyerBrand
+VITE_SUPPORT_PHONE=+1 ...
+VITE_SUPPORT_EMAIL=help@buyerbrand.ca
+VITE_ADMIN_EMAIL=admin@buyerbrand.ca
+```
+
+```bash
+# Sydney, Australia:  VITE_COUNTRY_CODE=AU  VITE_CITY=Sydney
+#   VITE_CURRENCY=AUD VITE_LOCALE=en-AU VITE_DIAL_CODE=+61
+#   VITE_TIMEZONE=Australia/Sydney VITE_TAX_LABEL=GST VITE_TAX_RATE=10
+# Doha, Qatar:        VITE_COUNTRY_CODE=QA  VITE_CITY=Doha
+#   VITE_CURRENCY=QAR VITE_LOCALE=en-QA VITE_DIAL_CODE=+974
+#   VITE_TIMEZONE=Asia/Qatar VITE_TAX_LABEL=VAT
+```
+
+Then create the buyer's own Neon database, run `bun run db:seed`, and
+replace the demo catalog in `src/data/seed.ts` (the Vehari starter
+stores, PKR-scale prices) with the buyer's real stores, menus and
+local-currency prices. For a quick demo, open the app with `?market=GB`
+to preview a preset market's currency/city/payments.
+
+UI strings foundation: `src/i18n/strings.ts` (English, Urdu, Arabic;
+Urdu/Arabic switch the document to RTL). Key labels are translated;
+full-app translation is a Phase 2 item.
+
+Selling this as a product (what the buyer gets, setup checklist, honest
+limitations, pricing models) is documented in
+[docs/SELLING.md](docs/SELLING.md).

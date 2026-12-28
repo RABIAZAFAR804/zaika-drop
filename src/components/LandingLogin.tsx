@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { ACTIVE_MARKET } from '../config/markets';
 import { useAuth } from '../contexts/AuthContext';
 import { IMAGES } from '../data/seed';
 import { ThemePicker } from './ThemePicker';
@@ -26,11 +27,11 @@ interface LandingLoginProps {
 type AuthMode = 'login' | 'signup' | 'admin_setup';
 
 const BACKDROP_SLIDES = [
-  { image: IMAGES.biryani, label: 'Al-Rehmat Dum Biryani', city: 'Vehari' },
-  { image: IMAGES.grocery, label: 'Daily Grocery Essentials', city: 'Vehari' },
-  { image: IMAGES.burger, label: 'Crispy Zinger Combo', city: 'Vehari' },
-  { image: IMAGES.produce, label: 'Farm Fresh Fruits & Veg', city: 'Vehari' },
-  { image: IMAGES.pizza, label: 'Wood-Fired Tikka Pizza', city: 'Vehari' },
+  { image: IMAGES.biryani, label: 'Al-Rehmat Dum Biryani', city: ACTIVE_MARKET.defaultCity },
+  { image: IMAGES.grocery, label: 'Daily Grocery Essentials', city: ACTIVE_MARKET.defaultCity },
+  { image: IMAGES.burger, label: 'Crispy Zinger Combo', city: ACTIVE_MARKET.defaultCity },
+  { image: IMAGES.produce, label: 'Farm Fresh Fruits & Veg', city: ACTIVE_MARKET.defaultCity },
+  { image: IMAGES.pizza, label: 'Wood-Fired Tikka Pizza', city: ACTIVE_MARKET.defaultCity },
 ];
 
 export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
@@ -102,8 +103,8 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
       <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2.5">
           <img
-            src="/logo.svg"
-            alt="ZaikaDrop logo"
+            src={BRAND_CONFIG.logoUrl}
+            alt={`${BRAND_CONFIG.name} logo`}
             className="h-10 w-10 rounded-xl object-cover shadow-lg ring-1 ring-white/25"
           />
           <div className="leading-none">
@@ -122,7 +123,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
         <section className="animate-fade-up space-y-6 lg:col-span-7">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
             <MapPin className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Serving Across Vehari</span>
+            <span>Serving Across {ACTIVE_MARKET.defaultCity}</span>
           </div>
 
           <h1 className="font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-6xl">
@@ -132,7 +133,8 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
 
           <p className="max-w-xl text-base leading-relaxed text-white/85 sm:text-lg">
             Order biryani, fast food, fresh fruits, daily pantry essentials, sweets, and medicines
-            in PKR with live tracking and instant COD, JazzCash, EasyPaisa, or Raast checkout.
+            in {ACTIVE_MARKET.currencyCode} with live tracking and{' '}
+            {ACTIVE_MARKET.paymentMethods.map((m) => m.label).join(', ')} checkout.
           </p>
 
           <div className="grid max-w-xl grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
@@ -393,7 +395,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
             </button>
 
             <p className="mt-4 text-center text-[11px] leading-relaxed text-light-on-surface-variant">
-              Pay seamlessly via Cash on Delivery, JazzCash, EasyPaisa, or Raast.
+              Pay seamlessly via {ACTIVE_MARKET.paymentMethods.map((m) => m.label).join(', ')}.
             </p>
           </div>
         </section>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MessageCircle, Send, X } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { ACTIVE_MARKET, formatMoney } from '../config/markets';
 
 interface SupportWidgetProps {
   open: boolean;
@@ -16,7 +17,7 @@ interface SupportMsg {
 const QUICK_TOPICS = [
   'Where is my order?',
   'Apply promo WELCOME20',
-  'Payment via Raast / JazzCash',
+  `Payment via ${ACTIVE_MARKET.paymentMethods.map((m) => m.id).join(' / ')}`,
   'Become a Partner Store',
 ];
 
@@ -40,12 +41,12 @@ export function SupportWidget({ open, onToggle }: SupportWidgetProps) {
     const reply = lower.includes('order')
       ? 'Open "My Orders" in the top bar to see your live step-by-step delivery status and rider contact.'
       : lower.includes('promo') || lower.includes('welcome')
-      ? 'Use code WELCOME20 in your cart drawer for flat 20% OFF, or FREEDEL for free delivery on orders above Rs. 500!'
+      ? `Use code WELCOME20 in your cart drawer for flat 20% OFF, or FREEDEL for free delivery on orders above ${formatMoney(ACTIVE_MARKET.freeDeliveryThreshold)}!`
       : lower.includes('raast') || lower.includes('jazz') || lower.includes('pay')
-      ? 'You can choose Cash on Delivery (COD), JazzCash, EasyPaisa, or Raast right on the checkout step.'
+      ? `You can choose ${ACTIVE_MARKET.paymentMethods.map((m) => m.label).join(', ')} right on the checkout step.`
       : lower.includes('partner') || lower.includes('store')
       ? 'Click "Become a Partner Restaurant" in the footer or "Partner" in the top bar to list your store live.'
-      : `Thanks for reaching out! Our Vehari support desk is also reachable at ${BRAND_CONFIG.supportPhone}.`;
+      : `Thanks for reaching out! Our ${BRAND_CONFIG.defaultCity} support desk is also reachable at ${BRAND_CONFIG.supportPhone}.`;
 
     window.setTimeout(() => {
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, sender: 'agent', text: reply }]);
