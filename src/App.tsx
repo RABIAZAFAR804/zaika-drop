@@ -348,7 +348,7 @@ export default function App() {
     showToast('Removed from cart');
   };
 
-  const handlePlaceOrder = (payload: {
+  const handlePlaceOrder = async (payload: {
     customerName: string;
     customerPhone: string;
     address: string;
@@ -358,11 +358,17 @@ export default function App() {
     promoCode?: string;
   }) => {
     if (cart.length === 0) return;
+    if (!user || !token) {
+      setCartOpen(false);
+      setAuthModalOpen(true);
+      showToast('Order place karne ke liye pehle sign in karein');
+      return;
+    }
     const now = new Date();
     const rest = restaurants.find((r) => r.id === cart[0].restaurantId);
     const etaMinutes = orderMode === 'pickup' ? 15 : rest?.deliveryMinutes ?? 25;
     const etaDate = new Date(now.getTime() + etaMinutes * 60000);
-    const newId = `PB-${Math.floor(4830 + Math.random() * 5100)}`;
+    const newId = `ZD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
     const newOrder: Order = {
       id: newId,
@@ -395,8 +401,30 @@ export default function App() {
       total: Math.max(0, cartSubtotal + payload.deliveryFee - payload.discount),
       paymentMethod: payload.paymentMethod,
       promoCode: payload.promoCode,
-      autoProgress: true,
+      // Real orders only move when the restaurant/admin updates the status;
+      // they must not auto-progress like demo orders.
+      autoProgress: false,
     };
+
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newOrder),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error || 'Order could not be saved. Please try again.');
+      }
+    } catch (err) {
+      // Keep the cart intact so the customer can retry instead of showing a
+      // fake confirmation for an order the server never received.
+      showToast(err instanceof Error ? err.message : 'Order could not be saved. Please try again.');
+      return;
+    }
 
     setOrders((prev) => [newOrder, ...prev]);
     setSelectedOrderId(newId);
@@ -405,17 +433,6 @@ export default function App() {
     setCartOpen(false);
     showToast(`Order #${newId} confirmed!`);
     navigate('tracking');
-
-    void fetch('/api/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(newOrder),
-    }).catch(() => {
-      // Saved locally immediately
-    });
   };
 
   const handleReorder = (order: Order) => {

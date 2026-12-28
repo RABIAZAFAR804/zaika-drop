@@ -8,7 +8,7 @@ import pg from 'pg';
 const { Pool } = pg;
 
 const PORT = Number(process.env.PORT) || 3000;
-const ADMIN_EMAIL = 'rabiazafar.web@gmail.com';
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'rabiazafar.web@gmail.com').trim().toLowerCase();
 const NEON_DATABASE_URL = (process.env.NEON_DATABASE_URL || '').trim();
 const SESSION_SECRET =
   (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
@@ -150,19 +150,31 @@ function parseCookies(req: Request): Record<string, string> {
   return out;
 }
 
+function cookieAttributes(): string {
+  // Secure + SameSite=None is required for the OAuth popup inside an HTTPS
+  // iframe, but browsers reject Secure cookies on plain http://localhost.
+  // Use Lax without Secure for local development so Google sign-in works there.
+  let isHttps = process.env.NODE_ENV === 'production';
+  try {
+    isHttps = new URL(getAppUrl()).protocol === 'https:';
+  } catch {
+    // keep production default above
+  }
+  return isHttps ? 'HttpOnly; Secure; SameSite=None' : 'HttpOnly; SameSite=Lax';
+}
+
 function setCookieHeader(
   res: Response,
   name: string,
   value: string,
   opts: { maxAge: number; path: string }
 ): void {
-  // Unpartitioned HttpOnly; Secure; SameSite=None required for popup <-> iframe cookies
-  const cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${opts.maxAge}; Path=${opts.path}; HttpOnly; Secure; SameSite=None`;
+  const cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${opts.maxAge}; Path=${opts.path}; ${cookieAttributes()}`;
   res.append('Set-Cookie', cookie);
 }
 
 function clearCookieHeader(res: Response, name: string, cookiePath: string): void {
-  const cookie = `${name}=; Max-Age=0; Path=${cookiePath}; HttpOnly; Secure; SameSite=None`;
+  const cookie = `${name}=; Max-Age=0; Path=${cookiePath}; ${cookieAttributes()}`;
   res.append('Set-Cookie', cookie);
 }
 
@@ -232,6 +244,7 @@ async function ensureSchema(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_restaurants_updated_at ON restaurants (updated_at DESC);`);
       await pool.query(`
         CREATE TABLE IF NOT EXISTS orders (
           id TEXT PRIMARY KEY,
@@ -243,6 +256,10 @@ async function ensureSchema(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders (user_id);`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_user_email ON orders (user_email);`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);`);
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;
@@ -421,15 +438,6 @@ function resolveAuthFromRequest(req: Request): { user: AuthUser | null; viaCooki
   return { user: null, viaCookie: false };
 }
 
-function attachUser(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
-  const { user, viaCookie } = resolveAuthFromRequest(req);
-  if (user) {
-    req.authUser = user;
-    req.authViaCookie = viaCookie;
-  }
-  next();
-}
-
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const { user, viaCookie } = resolveAuthFromRequest(req);
   if (!user) {
@@ -465,6 +473,40 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
 }
 
 // ---------------------------------------------------------------------------
+// Simple in-memory auth rate limiting (per instance; use a shared store if
+// the app is ever scaled to multiple server instances)
+// ---------------------------------------------------------------------------
+const authAttempts = new Map<string, { count: number; resetAt: number }>();
+function authRateLimit(req: Request, res: Response, next: NextFunction) {
+  const key = `${req.ip || req.socket.remoteAddress || 'unknown'}:${req.path}`;
+  const now = Date.now();
+  const entry = authAttempts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    authAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    next();
+    return;
+  }
+  entry.count += 1;
+  if (entry.count > 20) {
+    res.status(429).json({ error: 'Too many attempts. Please try again in 15 minutes.' });
+    return;
+  }
+  next();
+}
+
+async function checkDatabase(): Promise<boolean> {
+  if (!pool) return false;
+  try {
+    await ensureSchema();
+    await pool.query('SELECT 1');
+    return true;
+  } catch (err) {
+    console.error('Database check failed:', err);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Express App
 // ---------------------------------------------------------------------------
 const app = express();
@@ -473,19 +515,32 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
 // Public bootstrap check
+app.get('/api/health', async (_req: Request, res: Response) => {
+  const databaseReady = await checkDatabase();
+  res.status(hasNeon && !databaseReady ? 503 : 200).json({
+    ok: !hasNeon || databaseReady,
+    databaseConfigured: hasNeon,
+    databaseReady,
+  });
+});
+
 app.get('/api/auth/bootstrap-status', async (_req: Request, res: Response) => {
-  try {
-    const adminConfigured = await isAdminConfigured();
-    res.json({
-      adminConfigured,
-      adminUsesEnvSecret: getEnvAdminPassword().length > 0,
-      googleConfigured: Boolean(getGoogleClientId() && getGoogleClientSecret()),
-      databaseReady: hasNeon,
-    });
-  } catch (err) {
-    console.error('Bootstrap status error:', err);
-    res.status(500).json({ error: 'Could not check authentication status.' });
+  const databaseReady = await checkDatabase();
+  let adminConfigured = getEnvAdminPassword().length > 0;
+  if (!adminConfigured && (!hasNeon || databaseReady)) {
+    try {
+      adminConfigured = await isAdminConfigured();
+    } catch (err) {
+      console.error('Bootstrap status error:', err);
+    }
   }
+  res.json({
+    adminConfigured,
+    adminUsesEnvSecret: getEnvAdminPassword().length > 0,
+    googleConfigured: Boolean(getGoogleClientId() && getGoogleClientSecret()),
+    databaseConfigured: hasNeon,
+    databaseReady,
+  });
 });
 
 // Restore cookie or bearer session seamlessly
@@ -657,7 +712,7 @@ app.post('/api/auth/logout', (req: Request, res: Response) => {
 // ---------------------------------------------------------------------------
 // Email & Password Auth Routes
 // ---------------------------------------------------------------------------
-app.post('/api/auth/signup', async (req: Request, res: Response) => {
+app.post('/api/auth/signup', authRateLimit, async (req: Request, res: Response) => {
   try {
     const email = normalizeEmail(req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -670,8 +725,8 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Please enter a valid email address.' });
       return;
     }
-    if (password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (password.length < 8 || password.length > 128) {
+      res.status(400).json({ error: 'Password must be at least 8 characters.' });
       return;
     }
     if (email === ADMIN_EMAIL) {
@@ -705,12 +760,16 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
     };
     res.status(201).json({ token: signToken(authUser), user: authUser });
   } catch (err) {
+    if ((err as { code?: string })?.code === '23505') {
+      res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+      return;
+    }
     console.error('Signup error:', err);
     res.status(500).json({ error: 'Unable to create account right now. Please try again.' });
   }
 });
 
-app.post('/api/auth/setup-admin', async (req: Request, res: Response) => {
+app.post('/api/auth/setup-admin', authRateLimit, async (req: Request, res: Response) => {
   try {
     const email = normalizeEmail(req.body?.email || ADMIN_EMAIL);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -756,7 +815,7 @@ app.post('/api/auth/setup-admin', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/api/auth/login', async (req: Request, res: Response) => {
+app.post('/api/auth/login', authRateLimit, async (req: Request, res: Response) => {
   try {
     const email = normalizeEmail(req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -859,9 +918,14 @@ app.delete('/api/restaurants/:id', requireAdmin, async (req: AuthenticatedReques
     }
     if (pool) {
       await ensureSchema();
-      await pool.query('DELETE FROM restaurants WHERE id = $1', [id]);
-    } else {
-      memRestaurants.delete(id);
+      const deleted = await pool.query('DELETE FROM restaurants WHERE id = $1', [id]);
+      if (deleted.rowCount === 0) {
+        res.status(404).json({ error: 'Restaurant not found.' });
+        return;
+      }
+    } else if (!memRestaurants.delete(id)) {
+      res.status(404).json({ error: 'Restaurant not found.' });
+      return;
     }
     res.json({ deleted: true, id });
   } catch (err) {
@@ -899,29 +963,56 @@ app.get('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Respo
   }
 });
 
-app.post('/api/orders', attachUser, async (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const order = req.body as Record<string, unknown> | undefined;
     const id = typeof order?.id === 'string' ? order.id.trim() : '';
-    const status = typeof order?.status === 'string' ? order.status : 'confirmed';
-    if (!id || !Array.isArray(order?.items)) {
+    // New orders always start as confirmed; clients cannot create an order
+    // that is already delivered/declined or overwrite somebody else's order.
+    const status = 'confirmed';
+    const items = Array.isArray(order?.items) ? order.items : [];
+    const total = typeof order?.total === 'number' ? order.total : NaN;
+    const customerName = typeof order?.customerName === 'string' ? order.customerName.trim() : '';
+    const customerPhone = typeof order?.customerPhone === 'string' ? order.customerPhone.trim() : '';
+    const address = typeof order?.address === 'string' ? order.address.trim() : '';
+    if (
+      !id ||
+      id.length > 64 ||
+      items.length === 0 ||
+      items.length > 100 ||
+      !Number.isFinite(total) ||
+      total < 0 ||
+      !customerName ||
+      !customerPhone ||
+      !address
+    ) {
       res.status(400).json({ error: 'Valid order data is required.' });
       return;
     }
+    const safeOrder = { ...order, id, status };
     const userId = req.authUser?.id ?? null;
     const userEmail = req.authUser?.email ?? null;
     if (pool) {
       await ensureSchema();
-      await pool.query(
+      const inserted = await pool.query(
         `INSERT INTO orders (id, user_id, user_email, status, payload, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5::jsonb, NOW(), NOW())
-         ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, payload = EXCLUDED.payload, updated_at = NOW()`,
-        [id, userId, userEmail, status, JSON.stringify(order)]
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [id, userId, userEmail, status, JSON.stringify(safeOrder)]
       );
+      if (inserted.rowCount === 0) {
+        res.status(409).json({ error: 'An order with this id already exists.' });
+        return;
+      }
     } else {
-      memOrders.set(id, { userId, userEmail, payload: order as Record<string, unknown> });
+      if (memOrders.has(id)) {
+        res.status(409).json({ error: 'An order with this id already exists.' });
+        return;
+      }
+      memOrders.set(id, { userId, userEmail, payload: safeOrder });
     }
-    res.status(201).json({ order });
+    res.status(201).json({ order: safeOrder });
   } catch (err) {
     console.error('Create order error:', err);
     res.status(500).json({ error: 'Unable to save order.' });
@@ -939,7 +1030,7 @@ app.patch('/api/orders/:id/status', requireAdmin, async (req: AuthenticatedReque
     }
     if (pool) {
       await ensureSchema();
-      await pool.query(
+      const updated = await pool.query(
         `UPDATE orders
          SET status = $1,
              payload = jsonb_set(payload, '{status}', to_jsonb($1::text), true),
@@ -947,11 +1038,17 @@ app.patch('/api/orders/:id/status', requireAdmin, async (req: AuthenticatedReque
          WHERE id = $2`,
         [status, id]
       );
+      if (updated.rowCount === 0) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
     } else {
       const entry = memOrders.get(id);
-      if (entry) {
-        entry.payload = { ...entry.payload, status };
+      if (!entry) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
       }
+      entry.payload = { ...entry.payload, status };
     }
     res.json({ updated: true, id, status });
   } catch (err) {
@@ -984,6 +1081,13 @@ async function startServer() {
         res.status(404).send('Build output not found. Run npm run build first.');
       }
     });
+  }
+
+  if (process.env.NODE_ENV === 'production' && !(process.env.SESSION_SECRET || '').trim()) {
+    console.warn('WARNING: SESSION_SECRET is not set; sessions will reset on every restart.');
+  }
+  if (process.env.NODE_ENV === 'production' && !hasNeon) {
+    console.warn('WARNING: NEON_DATABASE_URL is not set; data will be lost on restart.');
   }
 
   app.listen(PORT, '0.0.0.0', () => {

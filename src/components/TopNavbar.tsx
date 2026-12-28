@@ -73,9 +73,11 @@ export function TopNavbar({
           onClick={() => onNavigate('home')}
           className="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-lg font-extrabold tracking-tight text-brand-magenta transition-opacity hover:opacity-85 sm:text-xl cursor-pointer"
         >
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-brand-magenta text-on-brand-magenta shadow-sm ring-1 ring-white/25">
-            <ShoppingBag className="h-4.5 w-4.5" strokeWidth={2.4} />
-          </span>
+          <img
+            src="/logo.svg"
+            alt="ZaikaDrop logo"
+            className="h-9 w-9 rounded-xl object-cover shadow-sm ring-1 ring-white/25"
+          />
           <span className="flex flex-col text-left leading-none">
             <span>{BRAND_CONFIG.name}</span>
             <span className="hidden text-[10px] font-semibold tracking-wide text-light-on-surface-variant sm:block">

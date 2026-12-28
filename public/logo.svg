@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ZaikaDrop logo">
+  <rect width="512" height="512" rx="112" fill="#14532d"/>
+  <path d="M238 92c0 0-118 132-118 224a118 118 0 0 0 236 0C356 224 238 92 238 92Z" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M178 224h132L184 340h134" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M318 168c8-46 44-78 96-84-2 52-32 90-78 100-12-2-18-7-18-16Z" fill="#ffffff"/>
+  <path d="M330 172c22-30 48-52 76-68" fill="none" stroke="#14532d" stroke-width="9" stroke-linecap="round"/>
+</svg>

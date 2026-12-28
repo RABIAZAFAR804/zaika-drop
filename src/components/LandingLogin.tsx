@@ -10,7 +10,6 @@ import {
   Mail,
   MapPin,
   ShieldCheck,
-  ShoppingBag,
   Star,
   Store,
   User,
@@ -102,9 +101,11 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
       {/* Top Bar */}
       <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-magenta text-on-brand-magenta shadow-lg">
-            <ShoppingBag className="h-5 w-5" strokeWidth={2.4} />
-          </span>
+          <img
+            src="/logo.svg"
+            alt="ZaikaDrop logo"
+            className="h-10 w-10 rounded-xl object-cover shadow-lg ring-1 ring-white/25"
+          />
           <div className="leading-none">
             <span className="font-display text-2xl font-extrabold tracking-tight text-white">
               {BRAND_CONFIG.name}

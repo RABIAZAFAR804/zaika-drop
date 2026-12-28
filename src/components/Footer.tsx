@@ -8,7 +8,6 @@ import {
   MapPin,
   Maximize2,
   Phone,
-  ShoppingBag,
   Store,
   X,
 } from 'lucide-react';
@@ -56,9 +55,11 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
           {/* Brand Column */}
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-magenta shadow-sm">
-                <ShoppingBag className="h-5 w-5" strokeWidth={2.4} />
-              </span>
+              <img
+                src="/logo.svg"
+                alt="ZaikaDrop logo"
+                className="h-10 w-10 rounded-xl object-cover shadow-sm ring-1 ring-white/25"
+              />
               <div>
                 <p className="font-display text-xl font-extrabold tracking-tight text-white">
                   {BRAND_CONFIG.name}
