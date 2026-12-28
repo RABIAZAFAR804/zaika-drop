@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import pg from 'pg';
 
@@ -33,7 +34,13 @@ function getGoogleClientSecret(): string {
 }
 
 function getAppUrl(): string {
-  const raw = (process.env['APP_URL'] || `http://localhost:${PORT}`).trim();
+  // On Vercel, fall back to the deployment domain Vercel injects so Google
+  // OAuth redirects and Stripe return URLs work even before APP_URL is set.
+  // Setting APP_URL explicitly (custom domain) always wins.
+  const vercelHost =
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || '').trim();
+  const fallback = vercelHost ? `https://${vercelHost}` : `http://localhost:${PORT}`;
+  const raw = (process.env['APP_URL'] || fallback).trim();
   return raw.replace(/\/+$/, '');
 }
 
@@ -218,14 +225,32 @@ function renderOAuthCallbackHtml(success: boolean, errorMessage?: string): strin
 // Neon PostgreSQL Pool (lazy initialization — no startup probes)
 // ---------------------------------------------------------------------------
 const hasNeon = NEON_DATABASE_URL.length > 0 && /^postgres(ql)?:\/\//i.test(NEON_DATABASE_URL);
+const isVercel = Boolean(process.env.VERCEL);
 const pool = hasNeon
   ? new Pool({
       connectionString: NEON_DATABASE_URL,
       ssl: { rejectUnauthorized: true },
-      max: 10,
-      idleTimeoutMillis: 30_000,
+      // Serverless: every warm instance holds its own pool, so keep it tiny
+      // and use Neon's POOLED connection string (the "-pooler" host from
+      // Neon Console -> Connect) in NEON_DATABASE_URL on Vercel.
+      max: isVercel ? 1 : 10,
+      idleTimeoutMillis: isVercel ? 10_000 : 30_000,
+      connectionTimeoutMillis: 10_000,
     })
   : null;
+
+if (process.env.NODE_ENV === 'production') {
+  if (!(process.env.SESSION_SECRET || '').trim()) {
+    console.warn(
+      'WARNING: SESSION_SECRET is not set; sessions will reset on every restart/instance. Set a long random SESSION_SECRET in production.'
+    );
+  }
+  if (!hasNeon) {
+    console.warn(
+      'WARNING: NEON_DATABASE_URL is not set; using in-memory storage, data will be lost and inconsistent across instances.'
+    );
+  }
+}
 
 let schemaReadyPromise: Promise<void> | null = null;
 
@@ -725,8 +750,8 @@ async function checkDatabase(): Promise<boolean> {
 // ---------------------------------------------------------------------------
 // Express App
 // ---------------------------------------------------------------------------
-const app = express();
-app.set('trust proxy', 1); // Required behind AI Studio Nginx reverse proxy for Secure cookies
+export const app = express();
+app.set('trust proxy', 1); // Required behind AI Studio Nginx / Vercel proxy for Secure cookies
 app.disable('x-powered-by');
 app.use('/api/payments/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '2mb' }));
@@ -1767,7 +1792,10 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
+    // Indirect specifier: Vite is dev-only and must stay out of the
+    // Vercel serverless function bundle that imports this module.
+    const viteModule = 'vite';
+    const { createServer: createViteServer } = await import(/* @vite-ignore */ viteModule);
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1786,13 +1814,6 @@ async function startServer() {
     });
   }
 
-  if (process.env.NODE_ENV === 'production' && !(process.env.SESSION_SECRET || '').trim()) {
-    console.warn('WARNING: SESSION_SECRET is not set; sessions will reset on every restart.');
-  }
-  if (process.env.NODE_ENV === 'production' && !hasNeon) {
-    console.warn('WARNING: NEON_DATABASE_URL is not set; data will be lost on restart.');
-  }
-
   app.listen(PORT, '0.0.0.0', () => {
     console.log(
       `ZaikaDrop server running on http://0.0.0.0:${PORT} (${hasNeon ? 'Neon PostgreSQL' : 'In-memory preview fallback'})`
@@ -1800,4 +1821,14 @@ async function startServer() {
   });
 }
 
-void startServer();
+// Only listen when this file is run directly (bun run dev / bun run start).
+// On Vercel, api/index.ts imports `app` as a serverless function instead,
+// and Vercel serves the static dist/ build itself.
+const isDirectRun = process.argv[1]
+  ? import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+  : false;
+if (isDirectRun && !isVercel) {
+  void startServer();
+}
+
+export default app;

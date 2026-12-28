@@ -63,6 +63,45 @@ NODE_ENV=production bun run start
 
 Check the server and database connection at `GET /api/health`.
 
+### Deploy on Vercel
+
+The repo is Vercel-ready: `vercel.json` builds the frontend into `dist/`
+(served statically by Vercel) and rewrites `/api/*` and `/auth/*` to the
+Express app running as a serverless function (`api/index.ts` →
+`server.ts`). SPA routes fall back to `index.html`.
+
+1. Import the GitHub repo in Vercel (framework preset: Vite; the build
+   command and output directory come from `vercel.json`).
+2. In the Vercel project, go to **Settings → Environment Variables** and
+   add (Production, and Preview if you use it):
+
+   | Variable | Value |
+   | --- | --- |
+   | `NEON_DATABASE_URL` | Neon **pooled** connection string: Neon Console → your project → **Connect** → copy the connection string whose host contains `-pooler`. Pooled is important on serverless, where many short-lived instances connect at once. |
+   | `SESSION_SECRET` | A long random value, e.g. output of `openssl rand -hex 32`. Required in production; without it every instance signs sessions with a different secret and logins break. |
+   | `APP_URL` | Your public URL, no trailing slash, e.g. `https://your-app.vercel.app` (or your custom domain). Used for Google OAuth redirect and Stripe return URLs. |
+   | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Optional admin account settings. |
+   | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. Register `<APP_URL>/auth/callback` as the redirect URI in Google Cloud Console. |
+   | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `STRIPE_CURRENCY` | Optional card payments (buyer's own Stripe keys). Webhook endpoint: `<APP_URL>/api/payments/stripe/webhook`. |
+   | `VITE_*` | Optional white-label/market settings (see below). These are baked in at build time, so changing them needs a redeploy. |
+
+3. **Redeploy** (Deployments → ⋯ → Redeploy, or push a commit). Env var
+   changes only apply to new deployments.
+4. Verify: open `https://your-app.vercel.app/api/health` — it should
+   return `{"ok":true,"databaseConfigured":true,"databaseReady":true}`.
+
+Never put the connection string, `SESSION_SECRET` or any key in code,
+in Git, or in chat — only in Vercel's Environment Variables (and your
+local `.env`, which is git-ignored).
+
+Serverless notes: the schema is created/migrated lazily and idempotently
+on the first database query of each cold start, so no manual migration
+step is needed after the first deploy (running `db/schema.sql` in the
+Neon SQL Editor also works). The in-memory fallback (no
+`NEON_DATABASE_URL`) and the in-memory auth rate limit are per-instance
+on Vercel: fine for preview, not for production — always set
+`NEON_DATABASE_URL` + `SESSION_SECRET` there.
+
 ## API overview
 
 | Route | Auth | Purpose |
@@ -91,7 +130,8 @@ Check the server and database connection at `GET /api/health`.
   disabled and COD/manual Raast keep working. No refunds/payouts yet.
 - Rider GPS is browser geolocation from the rider panel (no native
   rider app/background tracking); rider chat is still simulated.
-- Auth rate limiting is in-memory, so it is per server instance.
+- Auth rate limiting is in-memory, so it is per server instance
+  (on Vercel: per warm serverless instance).
 
 ## White-label / multinational — any city, any country
 

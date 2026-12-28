@@ -114,8 +114,17 @@ setup involves, and what is **not** included yet.
    optional `ADMIN_EMAIL`/`ADMIN_PASSWORD`, optional Google OAuth
    (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, redirect
    `<APP_URL>/auth/callback`).
-6. **Deploy** the Express server + built frontend on the client's
-   hosting, point their domain at it, verify `GET /api/health`.
+6. **Deploy** on the client's hosting and point their domain at it.
+   Easiest is **Vercel**: the repo ships `vercel.json` + `api/index.ts`,
+   so importing the repo serves the frontend statically and runs the
+   Express API as a serverless function. Set the env vars from step 3/5
+   in Vercel → Settings → Environment Variables (use Neon's **pooled**
+   `-pooler` connection string for `NEON_DATABASE_URL`, plus
+   `SESSION_SECRET` and `APP_URL=https://<their-domain>`), then
+   redeploy. A plain Node host also works (`bun run build` +
+   `NODE_ENV=production bun run start`). Either way verify
+   `GET /api/health` returns `databaseReady: true`. Full steps are in
+   the README "Deploy on Vercel" section.
 7. **Payments (Stripe, optional)**: the client creates their own
    Stripe account, then in `.env` set `STRIPE_SECRET_KEY` (Dashboard →
    Developers → API keys) and optionally `STRIPE_CURRENCY`. In the
@@ -162,8 +171,11 @@ rebuilding. Language can be switched from the navbar.
 - **Tax is configuration, not accounting.** Tax rate/label exist per
   market, but tax-inclusive pricing, invoices and filing are the
   client's responsibility.
-- Auth rate limiting is in-memory (per server instance); scale-out
-  needs a shared store. Firebase/Gemini dependencies are present but
+- Auth rate limiting is in-memory (per server instance; on Vercel,
+  per warm serverless instance); scale-out needs a shared store.
+  Likewise the no-database in-memory fallback is preview-only —
+  production must set `NEON_DATABASE_URL` (pooled string on Vercel)
+  and a fixed `SESSION_SECRET`. Firebase/Gemini dependencies are present but
   largely unused and can be removed for a leaner handover.
 
 ## Pricing / licensing advice (no guarantees)
