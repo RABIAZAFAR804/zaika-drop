@@ -11,7 +11,21 @@ setup involves, and what is **not** included yet.
   cart with promos, checkout, live order tracking screen, order history.
 - Admin dashboard: manage stores/menus, order statuses, commissions,
   payouts and sales reports (CSV export).
-- Partner dashboard screens for store owners (see limitations).
+- Role accounts: customer, admin, **partner** (restaurant owner) and
+  **rider**. Public signup is always a customer; admin creates
+  partner/rider accounts (Admin → Partners & Riders) or changes roles.
+  Partners see/edit only their own restaurants and their orders
+  (confirmed → preparing → picked up); riders see only orders admin
+  assigned to them and mark picked up / delivered.
+- Rider GPS: an assigned rider can share live browser-geolocation
+  from the rider panel; the customer tracking screen then shows the
+  real coordinates, last-updated time and a map link. Until then it
+  clearly labels tracking as simulated. Location is visible only to
+  that order's customer, admin, assigned rider and owning partner.
+- Stripe Checkout skeleton (buyer's own keys): card checkout session,
+  success/cancel return, signature-verified webhook marking orders
+  paid/failed. Without keys, Card is disabled in checkout and
+  COD/Raast/wallets work as before.
 - Auth: email/password (scrypt-hashed, rate-limited) + optional
   Google OAuth. Order creation requires sign-in; duplicate order IDs
   are rejected; order status is admin-controlled.
@@ -25,8 +39,9 @@ setup involves, and what is **not** included yet.
   — currency/locale formatting via `Intl`, timezone, tax label/rate,
   delivery fee + free-delivery threshold, phone dial code and
   payment-method list. No code change per city or country.
-- i18n foundation: English / Urdu / Arabic strings for key labels,
-  language switcher in the navbar, RTL document direction for Urdu/Arabic.
+- i18n: English / Urdu / Arabic for navbar, home headings,
+  cart/checkout, tracking, login, footer main labels and the rider
+  panel; language switcher in the navbar, RTL for Urdu/Arabic.
 
 ## Setup checklist for a new country / client
 
@@ -101,7 +116,26 @@ setup involves, and what is **not** included yet.
    `<APP_URL>/auth/callback`).
 6. **Deploy** the Express server + built frontend on the client's
    hosting, point their domain at it, verify `GET /api/health`.
-7. **Payments**: connect the client's payment gateway (see below).
+7. **Payments (Stripe, optional)**: the client creates their own
+   Stripe account, then in `.env` set `STRIPE_SECRET_KEY` (Dashboard →
+   Developers → API keys) and optionally `STRIPE_CURRENCY`. In the
+   Stripe Dashboard add a webhook endpoint
+   `<APP_URL>/api/payments/stripe/webhook` listening to
+   `checkout.session.completed`, `checkout.session.expired` and
+   `payment_intent.payment_failed`; copy its signing secret into
+   `STRIPE_WEBHOOK_SECRET`. Restart the server — the Card option in
+   checkout enables itself, customers are redirected to Stripe
+   Checkout, and the webhook marks the order `paid`/`failed`
+   (visible in Admin → Orders). Test with Stripe test-mode keys and
+   test cards first; never share live keys in chat or commit them.
+   Note Stripe availability varies by country; where Stripe is not
+   available the client keeps COD/manual methods or commissions a
+   local gateway integration.
+8. **Partner/rider accounts**: sign in as admin → Partners & Riders
+   tab → create accounts with temporary passwords, assign each
+   restaurant its owner (partner-created restaurants are owned
+   automatically), and assign riders to active orders from the same
+   tab.
 
 Quick demo trick: open the app with `?market=AE` (or `GB`, `SA`, `US`)
 to preview another market's currency, city and payment methods without
@@ -109,22 +143,22 @@ rebuilding. Language can be switched from the navbar.
 
 ## Honest limitations (tell the buyer before taking money)
 
-- **No payment gateway is integrated.** Cash on delivery and manual
-  methods (Raast/JazzCash/EasyPaisa in PK) work as order options;
-  card/Apple Pay/mada entries in other markets are placeholders.
-  The buyer (or you, as paid setup work) must integrate a gateway
-  such as Stripe, Telr, Moyasar or a local provider, including
-  webhooks and refunds.
-- **Partner/rider accounts are partial.** Listings and order statuses
-  are managed by the admin; separate restaurant-owner logins with
-  scoped permissions are not finished.
-- **Rider tracking is simulated.** The tracking screen shows progress
-  and chat UI, but there is no real rider assignment or GPS feed.
+- **Stripe is a skeleton, not a full payments product.** Checkout +
+  webhook paid/failed tracking are wired, but refunds, payouts/
+  split payments to partners, Apple Pay/mada wallets and local
+  gateways (Telr, Moyasar, JazzCash/EasyPaisa APIs) are not. The
+  buyer supplies their own Stripe account/keys and carries Stripe
+  fees and compliance.
+- **Rider GPS is browser-based.** It works while the rider keeps the
+  rider panel open with location permission; there is no native
+  rider app or background tracking. Rider chat is still simulated.
 - **One market per deployment.** Multi-country from a single instance
   (per-user country switching with separate catalogs) is not built;
   run one deployment per country/client.
-- **i18n is a foundation.** Key labels are translated (en/ur/ar) with
-  RTL support; the full app text is not translated yet.
+- **i18n covers main screens, not everything.** Home, cart/checkout,
+  tracking, login, footer and rider labels are translated (en/ur/ar,
+  RTL included); deep admin/partner dashboard copy and catalog
+  content (dish/store names) stay in the buyer's catalog language.
 - **Tax is configuration, not accounting.** Tax rate/label exist per
   market, but tax-inclusive pricing, invoices and filing are the
   client's responsibility.

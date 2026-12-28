@@ -9,10 +9,12 @@ import { Footer } from './components/Footer';
 import { HomeDiscovery } from './components/HomeDiscovery';
 import { LiveOrderTracking } from './components/LiveOrderTracking';
 import { PartnerDashboard } from './components/PartnerDashboard';
+import { RiderDashboard } from './components/RiderDashboard';
 import { RestaurantMenu } from './components/RestaurantMenu';
 import { SupportWidget } from './components/SupportWidget';
 import { TopNavbar } from './components/TopNavbar';
 import { BRAND_CONFIG } from './config/brand';
+import { ACTIVE_MARKET } from './config/markets';
 import { useAuth } from './contexts/AuthContext';
 import {
   INITIAL_CHAT_MESSAGES,
@@ -125,8 +127,12 @@ export default function App() {
   const [commissionRate, setCommissionRate] = useState<number>(initial.commissionRate);
 
   const isAdmin = Boolean(
-    user?.email && user.email.toLowerCase() === BRAND_CONFIG.adminEmail.toLowerCase()
+    user &&
+      (user.role === 'admin' ||
+        user.email.toLowerCase() === BRAND_CONFIG.adminEmail.toLowerCase())
   );
+  const isPartner = user?.role === 'partner';
+  const isRider = user?.role === 'rider';
 
   const [activeRestaurantId, setActiveRestaurantId] = useState<string>(
     initial.restaurants[0]?.id ?? 'al-rehmat-biryani'
@@ -224,6 +230,15 @@ export default function App() {
       active = false;
     };
   }, [user, token]);
+
+  // Partner/rider accounts land on their own dashboard after sign-in.
+  const [routedUserId, setRoutedUserId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!user || routedUserId === user.id) return;
+    setRoutedUserId(user.id);
+    if (user.role === 'partner') setScreen('partner');
+    else if (user.role === 'rider') setScreen('rider');
+  }, [user, routedUserId]);
 
   // Toast auto-dismiss
   useEffect(() => {
@@ -426,6 +441,31 @@ export default function App() {
       return;
     }
 
+    // Card orders continue to Stripe Checkout when the owner configured it.
+    if (payload.paymentMethod === 'Card') {
+      try {
+        const payRes = await fetch(`/api/orders/${encodeURIComponent(newId)}/stripe-checkout`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ currency: ACTIVE_MARKET.currencyCode }),
+        });
+        const payData = (await payRes.json().catch(() => null)) as {
+          url?: string;
+          error?: string;
+        } | null;
+        if (payRes.ok && payData?.url) {
+          window.location.href = payData.url;
+          return;
+        }
+        showToast(payData?.error || 'Card checkout unavailable; order saved as unpaid.');
+      } catch {
+        showToast('Card checkout unavailable; order saved as unpaid.');
+      }
+    }
+
     setOrders((prev) => [newOrder, ...prev]);
     setSelectedOrderId(newId);
     setCart([]);
@@ -478,7 +518,7 @@ export default function App() {
     );
     showToast(`Order #${orderId} updated`);
 
-    if (token && isAdmin) {
+    if (token && (isAdmin || isPartner || isRider)) {
       void fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
         method: 'PATCH',
         headers: {
@@ -538,10 +578,11 @@ export default function App() {
   };
 
   const handleAddRestaurant = (newRestaurant: Restaurant) => {
+    if (isPartner && user) newRestaurant = { ...newRestaurant, ownerId: user.id };
     setRestaurants((prev) => [newRestaurant, ...prev]);
     showToast(`${newRestaurant.name} published to Home!`);
 
-    if (token && isAdmin) {
+    if (token && (isAdmin || isPartner)) {
       void fetch('/api/restaurants', {
         method: 'POST',
         headers: {
@@ -707,13 +748,24 @@ export default function App() {
             onRateOrder={handleRateOrder}
             onBack={() => navigate('home')}
             onExploreHome={() => navigate('home')}
+            authToken={token}
           />
         )}
 
         {screen === 'partner' && (
           <PartnerDashboard
-            restaurants={restaurants}
-            orders={orders}
+            restaurants={
+              isPartner && user
+                ? restaurants.filter((r) => r.ownerId === user.id)
+                : restaurants
+            }
+            orders={
+              isPartner && user
+                ? orders.filter((o) =>
+                    restaurants.some((r) => r.id === o.restaurantId && r.ownerId === user.id)
+                  )
+                : orders
+            }
             kitchenOpen={kitchenOpen}
             onToggleKitchen={() => {
               setKitchenOpen((prev) => {
@@ -728,6 +780,20 @@ export default function App() {
             }}
             onAddRestaurant={handleAddRestaurant}
             onAddDish={handleAddDish}
+          />
+        )}
+
+        {screen === 'rider' && (
+          <RiderDashboard
+            orders={isRider && user ? orders.filter((o) => o.riderId === user.id) : []}
+            authToken={token}
+            isRider={isRider}
+            onUpdateOrderStatus={handleUpdateOrderStatus}
+            onLocationShared={(orderId, location) =>
+              setOrders((prev) =>
+                prev.map((o) => (o.id === orderId ? { ...o, riderLocation: location } : o))
+              )
+            }
           />
         )}
 
@@ -789,6 +855,7 @@ export default function App() {
       <BottomNav
         screen={screen}
         isAdmin={isAdmin}
+        userRole={user?.role}
         activeOrderCount={activeOrderCount}
         onNavigate={navigate}
       />

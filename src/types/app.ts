@@ -1,4 +1,15 @@
-export type Screen = 'home' | 'menu' | 'tracking' | 'partner' | 'admin';
+export type Screen = 'home' | 'menu' | 'tracking' | 'partner' | 'admin' | 'rider';
+
+export type UserRole = 'admin' | 'customer' | 'partner' | 'rider';
+
+export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'failed';
+
+export interface RiderLocation {
+  lat: number;
+  lng: number;
+  accuracy?: number;
+  updatedAt: string;
+}
 
 export type OrderMode = 'delivery' | 'pickup';
 
@@ -50,6 +61,8 @@ export interface MenuItem {
 
 export interface Restaurant {
   id: string;
+  /** Partner user id that owns this restaurant (set server-side). */
+  ownerId?: string | null;
   name: string;
   city: City;
   cuisines: Exclude<CuisineId, 'all'>[];
@@ -151,6 +164,12 @@ export interface Order {
   discount: number;
   total: number;
   paymentMethod: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  stripeSessionId?: string;
+  riderId?: string;
+  riderEmail?: string;
+  riderName?: string;
+  riderLocation?: RiderLocation;
   promoCode?: string;
   autoProgress?: boolean;
   riderRating?: number;

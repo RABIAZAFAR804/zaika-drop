@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
 import { ACTIVE_MARKET } from '../config/markets';
+import { t } from '../i18n/strings';
 import { useAuth } from '../contexts/AuthContext';
 import { IMAGES } from '../data/seed';
 import { ThemePicker } from './ThemePicker';
@@ -123,7 +124,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
         <section className="animate-fade-up space-y-6 lg:col-span-7">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
             <MapPin className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Serving Across {ACTIVE_MARKET.defaultCity}</span>
+            <span>{t('servingAcross')} {ACTIVE_MARKET.defaultCity}</span>
           </div>
 
           <h1 className="font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-6xl">
@@ -265,7 +266,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
               {mode === 'signup' && (
                 <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-light-on-surface">Full Name</span>
+                  <span className="text-xs font-semibold text-light-on-surface">{t('fullName')}</span>
                   <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
                     <User className="h-4 w-4 shrink-0 text-light-on-surface-variant" />
                     <input
@@ -281,7 +282,7 @@ export function LandingLogin({ onContinueAsGuest }: LandingLoginProps) {
               )}
 
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-light-on-surface">Email Address</span>
+                <span className="text-xs font-semibold text-light-on-surface">{t('emailAddress')}</span>
                 <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 focus-within:border-brand-magenta">
                   <Mail className="h-4 w-4 shrink-0 text-light-on-surface-variant" />
                   <input

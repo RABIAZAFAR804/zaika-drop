@@ -704,13 +704,10 @@ export function PartnerDashboard({
                   )}
 
                   {order.status === 'picked_up' && (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateOrderStatus(order.id, 'delivered')}
-                      className="flex-1 rounded-full bg-light-tertiary-container px-4 py-2 text-xs font-semibold text-light-tertiary hover:opacity-90 cursor-pointer"
-                    >
-                      Mark Delivered
-                    </button>
+                    <span className="flex-1 rounded-full bg-light-tertiary-container px-4 py-2 text-center text-xs font-semibold text-light-tertiary">
+                      With rider{order.riderName ? ` (${order.riderName})` : ''} — rider marks
+                      delivered
+                    </span>
                   )}
 
                   <button

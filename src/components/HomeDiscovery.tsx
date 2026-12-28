@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
+import { t } from '../i18n/strings';
 import { ACTIVE_MARKET } from '../config/markets';
 import { CUISINES, FLASH_DEALS, MEAL_TIMES, PROMO_BANNERS, formatPKR } from '../data/seed';
 import {
@@ -227,7 +228,7 @@ export function HomeDiscovery({
               }`}
             >
               <Bike className="h-3.5 w-3.5" />
-              <span>Delivery</span>
+              <span>{t('delivery')}</span>
             </button>
             <button
               type="button"
@@ -239,7 +240,7 @@ export function HomeDiscovery({
               }`}
             >
               <Store className="h-3.5 w-3.5" />
-              <span>Pickup</span>
+              <span>{t('pickup')}</span>
             </button>
           </div>
         </div>
@@ -383,7 +384,7 @@ export function HomeDiscovery({
             className="inline-flex w-fit items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-low px-4 py-2 text-xs font-semibold text-light-on-surface transition-colors hover:border-brand-magenta hover:text-brand-magenta cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>View All Categories</span>
+            <span>{t('viewAllCategories')}</span>
           </button>
         </section>
       )}
@@ -402,7 +403,7 @@ export function HomeDiscovery({
                 <span>{isAll ? 'Limited-Time Combos' : `${activeCategoryMeta.label} Deals`}</span>
               </div>
               <h2 className="font-headline text-xl font-extrabold text-light-on-surface md:text-2xl">
-                Hot Deals &amp; Flash Offers
+                {t('hotDealsFlash')}
               </h2>
             </div>
             <span className="hidden text-xs font-medium text-light-on-surface-variant sm:inline">
@@ -565,7 +566,7 @@ export function HomeDiscovery({
         <section aria-label="Meal-Time Cravings" className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="font-headline text-lg font-extrabold text-light-on-surface md:text-xl">
-              Meal-Time Cravings
+              {t('mealTimeCravings')}
             </h2>
             <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
               {MEAL_TIMES.map((meal) => {
@@ -601,7 +602,7 @@ export function HomeDiscovery({
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-headline text-xl font-extrabold text-light-on-surface md:text-2xl">
             {isAll
-              ? `Popular Restaurants & Stores in ${ACTIVE_MARKET.defaultCity}`
+              ? `${t('popularStoresIn')} ${ACTIVE_MARKET.defaultCity}`
               : `${activeCategoryMeta.label} Stores in ${ACTIVE_MARKET.defaultCity}`}
           </h2>
           <span className="shrink-0 rounded-full bg-light-secondary-container px-3 py-1 text-xs font-bold text-brand-magenta tabular-nums">
@@ -723,7 +724,7 @@ export function HomeDiscovery({
               {BRAND_CONFIG.name} {ACTIVE_MARKET.defaultCity} Network
             </p>
             <h2 className="font-headline text-xl font-extrabold text-light-on-surface md:text-2xl">
-              Partner With Us &amp; Explore Stores
+              {t('partnerWithUs')}
             </h2>
           </div>
           <span className="text-xs font-medium text-light-on-surface-variant tabular-nums">

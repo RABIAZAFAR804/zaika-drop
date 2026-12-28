@@ -12,7 +12,7 @@ export interface AppUser {
   id: string;
   email: string;
   displayName: string;
-  role: 'admin' | 'customer';
+  role: 'admin' | 'customer' | 'partner' | 'rider';
 }
 
 interface AuthContextValue {

@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -61,7 +61,14 @@ interface AdminDashboardProps {
   onBack: () => void;
 }
 
-type AdminTab = 'analytics' | 'orders' | 'commissions' | 'stores' | 'other';
+type AdminTab = 'analytics' | 'orders' | 'commissions' | 'stores' | 'people' | 'other';
+
+interface ManagedUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'customer' | 'partner' | 'rider';
+}
 
 const STATUS_STYLES: Record<OrderStatus, string> = {
   confirmed: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
@@ -129,6 +136,7 @@ export function AdminDashboard({
 }: AdminDashboardProps) {
   const {
     user,
+    token,
     loginWithEmail,
     setupAdminPassword,
     adminConfigured,
@@ -140,6 +148,101 @@ export function AdminDashboard({
   const [adminPassword, setAdminPassword] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
+
+  // Phase 2: partner/rider account management + rider assignment
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
+  const [peopleFeedback, setPeopleFeedback] = useState<string | null>(null);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserRole, setNewUserRole] = useState<'partner' | 'rider' | 'customer'>('partner');
+  const [assignOrderId, setAssignOrderId] = useState('');
+  const [assignRiderId, setAssignRiderId] = useState('');
+
+  const refreshUsers = async () => {
+    if (!token) return;
+    try {
+      const res = await fetch('/api/admin/users', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json().catch(() => null)) as { users?: ManagedUser[] } | null;
+      if (res.ok && data?.users) setManagedUsers(data.users);
+    } catch {
+      /* keep current list */
+    }
+  };
+
+  useEffect(() => {
+    if (isAdmin && token) void refreshUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, token]);
+
+  const handleCreateUser = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setPeopleFeedback(null);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          displayName: newUserName,
+          email: newUserEmail,
+          password: newUserPassword,
+          role: newUserRole,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(data?.error || 'Unable to create user.');
+      setPeopleFeedback(`${newUserRole} account created for ${newUserEmail}.`);
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPassword('');
+      await refreshUsers();
+    } catch (err) {
+      setPeopleFeedback(err instanceof Error ? err.message : 'Unable to create user.');
+    }
+  };
+
+  const handleChangeRole = async (userId: string, role: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ role }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(data?.error || 'Unable to update role.');
+      setPeopleFeedback('Role updated. The user should sign in again to refresh access.');
+      await refreshUsers();
+    } catch (err) {
+      setPeopleFeedback(err instanceof Error ? err.message : 'Unable to update role.');
+    }
+  };
+
+  const handleAssignRider = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!token || !assignOrderId || !assignRiderId) return;
+    try {
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(assignOrderId)}/assign-rider`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ riderId: assignRiderId }),
+        }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        riderName?: string;
+      } | null;
+      if (!res.ok) throw new Error(data?.error || 'Unable to assign rider.');
+      setPeopleFeedback(`Order #${assignOrderId} assigned to ${data?.riderName ?? 'rider'}.`);
+    } catch (err) {
+      setPeopleFeedback(err instanceof Error ? err.message : 'Unable to assign rider.');
+    }
+  };
 
   // Orders filter state
   const [orderSearch, setOrderSearch] = useState('');
@@ -512,6 +615,7 @@ export function AdminDashboard({
     { id: 'orders', label: 'Orders & Reports', icon: ReceiptText },
     { id: 'commissions', label: 'Commission', icon: Percent },
     { id: 'stores', label: 'Stores & Menu', icon: Store },
+    { id: 'people', label: 'Partners & Riders', icon: ShieldCheck },
     { id: 'other', label: 'Riders & Other', icon: Bike },
   ];
 
@@ -860,6 +964,10 @@ export function AdminDashboard({
                           </td>
                           <td className="px-4 py-3 text-light-on-surface-variant">
                             {o.paymentMethod}
+                            <p className="text-[11px] font-semibold">
+                              {o.paymentStatus ?? 'unpaid'}
+                              {o.riderName ? ` · Rider: ${o.riderName}` : ''}
+                            </p>
                           </td>
                           <td className="px-4 py-3 text-right font-mono font-bold tabular-nums">
                             {formatPKR(o.total)}
@@ -1327,6 +1435,152 @@ export function AdminDashboard({
                   </article>
                 );
               })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB: Partner / rider accounts + assignment (Phase 2) */}
+      {activeTab === 'people' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <section className="rounded-2xl border border-light-outline-variant bg-light-surface p-5 shadow-sm">
+            <h2 className="font-headline text-base font-extrabold text-light-on-surface">
+              Create Partner / Rider Account
+            </h2>
+            <p className="mt-1 text-xs text-light-on-surface-variant">
+              Public signup always creates a customer. Partner and rider accounts are created
+              here by admin only.
+            </p>
+            <form onSubmit={handleCreateUser} className="mt-4 space-y-3">
+              <input
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                placeholder="Full name"
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm focus:border-brand-magenta focus:outline-none"
+              />
+              <input
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                placeholder="Email"
+                type="email"
+                required
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm focus:border-brand-magenta focus:outline-none"
+              />
+              <input
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                placeholder="Temporary password (min 8 characters)"
+                type="password"
+                required
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm focus:border-brand-magenta focus:outline-none"
+              />
+              <select
+                value={newUserRole}
+                onChange={(e) =>
+                  setNewUserRole(e.target.value as 'partner' | 'rider' | 'customer')
+                }
+                aria-label="New user role"
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm focus:border-brand-magenta focus:outline-none"
+              >
+                <option value="partner">Partner (restaurant owner)</option>
+                <option value="rider">Rider</option>
+                <option value="customer">Customer</option>
+              </select>
+              <button
+                type="submit"
+                className="rounded-full bg-brand-magenta px-5 py-2.5 text-xs font-bold text-on-brand-magenta cursor-pointer"
+              >
+                Create Account
+              </button>
+            </form>
+
+            <h3 className="mt-6 font-headline text-sm font-extrabold text-light-on-surface">
+              Assign Rider to Order
+            </h3>
+            <form onSubmit={handleAssignRider} className="mt-3 space-y-3">
+              <select
+                value={assignOrderId}
+                onChange={(e) => setAssignOrderId(e.target.value)}
+                aria-label="Order to assign"
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm focus:border-brand-magenta focus:outline-none"
+              >
+                <option value="">Select active order…</option>
+                {orders
+                  .filter((o) => o.status !== 'delivered' && o.status !== 'declined')
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>
+                      #{o.id} · {o.restaurantName} · {o.status}
+                      {o.riderName ? ` · ${o.riderName}` : ''}
+                    </option>
+                  ))}
+              </select>
+              <select
+                value={assignRiderId}
+                onChange={(e) => setAssignRiderId(e.target.value)}
+                aria-label="Rider to assign"
+                className="w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm focus:border-brand-magenta focus:outline-none"
+              >
+                <option value="">Select rider…</option>
+                {managedUsers
+                  .filter((u) => u.role === 'rider')
+                  .map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.displayName} ({u.email})
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded-full bg-brand-magenta px-5 py-2.5 text-xs font-bold text-on-brand-magenta cursor-pointer"
+              >
+                Assign Rider
+              </button>
+            </form>
+            {peopleFeedback && (
+              <p className="mt-4 rounded-xl bg-light-secondary-container px-4 py-2.5 text-xs font-semibold text-brand-magenta">
+                {peopleFeedback}
+              </p>
+            )}
+          </section>
+
+          <section className="overflow-hidden rounded-2xl border border-light-outline-variant bg-light-surface shadow-sm">
+            <div className="border-b border-light-outline-variant px-5 py-4">
+              <h2 className="font-headline text-base font-extrabold text-light-on-surface">
+                All Accounts ({managedUsers.length})
+              </h2>
+            </div>
+            <div className="divide-y divide-light-outline-variant">
+              {managedUsers.length === 0 && (
+                <p className="px-5 py-6 text-sm text-light-on-surface-variant">
+                  No server accounts loaded yet.
+                </p>
+              )}
+              {managedUsers.map((u) => (
+                <div key={u.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-light-on-surface">
+                      {u.displayName}
+                    </p>
+                    <p className="truncate text-xs text-light-on-surface-variant">{u.email}</p>
+                  </div>
+                  {u.role === 'admin' ? (
+                    <span className="rounded-full bg-light-secondary-container px-3 py-1 text-xs font-bold text-brand-magenta">
+                      admin
+                    </span>
+                  ) : (
+                    <select
+                      value={u.role}
+                      onChange={(e) => void handleChangeRole(u.id, e.target.value)}
+                      aria-label={`Role for ${u.email}`}
+                      className="rounded-full border border-light-outline-variant px-3 py-1 text-xs font-bold focus:outline-none cursor-pointer"
+                    >
+                      <option value="customer">customer</option>
+                      <option value="partner">partner</option>
+                      <option value="rider">rider</option>
+                    </select>
+                  )}
+                </div>
+              ))}
             </div>
           </section>
         </div>

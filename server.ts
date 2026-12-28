@@ -54,11 +54,18 @@ function isAllowedRequestOrigin(originHeader: string | undefined): boolean {
   }
 }
 
+export type UserRole = 'admin' | 'customer' | 'partner' | 'rider';
+
 interface AuthUser {
   id: string;
   email: string;
   displayName: string;
-  role: 'admin' | 'customer';
+  role: UserRole;
+}
+
+const USER_ROLES: UserRole[] = ['admin', 'customer', 'partner', 'rider'];
+function parseRole(value: unknown): UserRole {
+  return USER_ROLES.includes(value as UserRole) ? (value as UserRole) : 'customer';
 }
 
 interface StoredUser extends AuthUser {
@@ -232,10 +239,17 @@ async function ensureSchema(): Promise<void> {
           email TEXT UNIQUE NOT NULL,
           display_name TEXT NOT NULL,
           password_hash TEXT NOT NULL,
-          role TEXT NOT NULL DEFAULT 'customer',
+          role TEXT NOT NULL DEFAULT 'customer'
+            CHECK (role IN ('admin', 'customer', 'partner', 'rider')),
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
+      // Phase 2 migration for databases created before partner/rider roles.
+      await pool.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;`);
+      await pool.query(
+        `ALTER TABLE users ADD CONSTRAINT users_role_check
+         CHECK (role IN ('admin', 'customer', 'partner', 'rider'));`
+      );
       await pool.query(`
         CREATE TABLE IF NOT EXISTS restaurants (
           id TEXT PRIMARY KEY,
@@ -251,6 +265,8 @@ async function ensureSchema(): Promise<void> {
           user_id TEXT,
           user_email TEXT,
           status TEXT NOT NULL,
+          rider_id TEXT,
+          payment_status TEXT NOT NULL DEFAULT 'unpaid',
           payload JSONB NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -260,6 +276,12 @@ async function ensureSchema(): Promise<void> {
       await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_user_email ON orders (user_email);`);
       await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);`);
       await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);`);
+      await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_id TEXT;`);
+      await pool.query(
+        `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'unpaid';`
+      );
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_orders_rider_id ON orders (rider_id);`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_restaurants_owner_id ON restaurants (owner_id);`);
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;
@@ -269,7 +291,10 @@ async function ensureSchema(): Promise<void> {
 }
 
 const memUsers = new Map<string, StoredUser>();
-const memRestaurants = new Map<string, Record<string, unknown>>();
+const memRestaurants = new Map<
+  string,
+  { ownerId: string | null; payload: Record<string, unknown> }
+>();
 const memOrders = new Map<
   string,
   { userId: string | null; userEmail: string | null; payload: Record<string, unknown> }
@@ -340,7 +365,7 @@ function verifyToken(token: string): AuthUser | null {
       id: parsed.sub,
       email: parsed.email,
       displayName: parsed.name || parsed.email.split('@')[0],
-      role: parsed.role === 'admin' ? 'admin' : 'customer',
+      role: parseRole(parsed.role),
     };
   } catch {
     return null;
@@ -372,7 +397,7 @@ async function findUserByEmail(email: string): Promise<StoredUser | null> {
       email: String(row.email),
       displayName: String(row.display_name),
       passwordHash: String(row.password_hash),
-      role: row.role === 'admin' ? 'admin' : 'customer',
+      role: parseRole(row.role),
       createdAt: String(row.created_at),
     };
   }
@@ -393,16 +418,17 @@ async function createUser(user: StoredUser): Promise<void> {
 }
 
 async function upsertGoogleUser(email: string, displayName: string): Promise<AuthUser> {
-  const role: 'admin' | 'customer' = email === ADMIN_EMAIL ? 'admin' : 'customer';
   const existing = await findUserByEmail(email);
   if (existing) {
     return {
       id: existing.id,
       email: existing.email,
       displayName: existing.displayName || displayName,
-      role,
+      // Preserve an admin-assigned partner/rider role across Google sign-ins.
+      role: email === ADMIN_EMAIL ? 'admin' : existing.role,
     };
   }
+  const role: UserRole = email === ADMIN_EMAIL ? 'admin' : 'customer';
   const newUser: StoredUser = {
     id: `usr_g_${crypto.randomUUID()}`,
     email,
@@ -472,6 +498,196 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
   next();
 }
 
+function requireRole(...roles: UserRole[]) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const { user, viaCookie } = resolveAuthFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in to continue.' });
+      return;
+    }
+    if (!roles.includes(user.role)) {
+      res.status(403).json({ error: 'You do not have access to this area.' });
+      return;
+    }
+    if (viaCookie && req.method !== 'GET' && req.method !== 'HEAD') {
+      if (!isAllowedRequestOrigin(req.headers.origin)) {
+        res.status(403).json({ error: 'Invalid request origin.' });
+        return;
+      }
+    }
+    req.authUser = user;
+    req.authViaCookie = viaCookie;
+    next();
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 data helpers: users / restaurants / orders with role scoping.
+// Payload JSON stays the source the frontend renders; owner_id, rider_id and
+// payment_status are mirrored into columns for indexed, scoped queries.
+// ---------------------------------------------------------------------------
+interface RestaurantRecord {
+  ownerId: string | null;
+  payload: Record<string, unknown>;
+}
+interface OrderRecord {
+  userId: string | null;
+  userEmail: string | null;
+  payload: Record<string, unknown>;
+}
+
+async function listUsers(): Promise<StoredUser[]> {
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query(
+      'SELECT id, email, display_name, password_hash, role, created_at FROM users ORDER BY created_at ASC'
+    );
+    return res.rows.map((row) => ({
+      id: String(row.id),
+      email: String(row.email),
+      displayName: String(row.display_name),
+      passwordHash: String(row.password_hash),
+      role: parseRole(row.role),
+      createdAt: String(row.created_at),
+    }));
+  }
+  return Array.from(memUsers.values());
+}
+
+async function findUserById(id: string): Promise<StoredUser | null> {
+  const users = await listUsers();
+  return users.find((u) => u.id === id) ?? null;
+}
+
+async function updateUserRole(email: string, role: UserRole): Promise<boolean> {
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query('UPDATE users SET role = $1 WHERE email = $2', [role, email]);
+    return (res.rowCount ?? 0) > 0;
+  }
+  const user = memUsers.get(email);
+  if (!user) return false;
+  user.role = role;
+  return true;
+}
+
+async function listRestaurants(): Promise<RestaurantRecord[]> {
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query(
+      'SELECT owner_id, payload FROM restaurants ORDER BY updated_at DESC'
+    );
+    return res.rows.map((r) => ({
+      ownerId: r.owner_id ? String(r.owner_id) : null,
+      payload: r.payload as Record<string, unknown>,
+    }));
+  }
+  return Array.from(memRestaurants.values());
+}
+
+async function getRestaurant(id: string): Promise<RestaurantRecord | null> {
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query('SELECT owner_id, payload FROM restaurants WHERE id = $1', [id]);
+    const row = res.rows[0];
+    return row
+      ? { ownerId: row.owner_id ? String(row.owner_id) : null, payload: row.payload }
+      : null;
+  }
+  return memRestaurants.get(id) ?? null;
+}
+
+async function saveRestaurant(
+  id: string,
+  ownerId: string | null,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const withOwner = { ...payload, ownerId };
+  if (pool) {
+    await ensureSchema();
+    await pool.query(
+      `INSERT INTO restaurants (id, owner_id, payload, updated_at)
+       VALUES ($1, $2, $3::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE
+         SET owner_id = EXCLUDED.owner_id, payload = EXCLUDED.payload, updated_at = NOW()`,
+      [id, ownerId, JSON.stringify(withOwner)]
+    );
+    return;
+  }
+  memRestaurants.set(id, { ownerId, payload: withOwner });
+}
+
+async function listOrders(): Promise<OrderRecord[]> {
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query(
+      'SELECT user_id, user_email, payload FROM orders ORDER BY created_at DESC'
+    );
+    return res.rows.map((r) => ({
+      userId: r.user_id ? String(r.user_id) : null,
+      userEmail: r.user_email ? String(r.user_email) : null,
+      payload: r.payload as Record<string, unknown>,
+    }));
+  }
+  return Array.from(memOrders.values());
+}
+
+async function getOrder(id: string): Promise<OrderRecord | null> {
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query(
+      'SELECT user_id, user_email, payload FROM orders WHERE id = $1',
+      [id]
+    );
+    const row = res.rows[0];
+    return row
+      ? {
+          userId: row.user_id ? String(row.user_id) : null,
+          userEmail: row.user_email ? String(row.user_email) : null,
+          payload: row.payload,
+        }
+      : null;
+  }
+  return memOrders.get(id) ?? null;
+}
+
+async function saveOrderPayload(id: string, payload: Record<string, unknown>): Promise<boolean> {
+  const status = typeof payload.status === 'string' ? payload.status : 'confirmed';
+  const riderId = typeof payload.riderId === 'string' ? payload.riderId : null;
+  const paymentStatus =
+    typeof payload.paymentStatus === 'string' ? payload.paymentStatus : 'unpaid';
+  if (pool) {
+    await ensureSchema();
+    const res = await pool.query(
+      `UPDATE orders
+       SET status = $1, rider_id = $2, payment_status = $3,
+           payload = $4::jsonb, updated_at = NOW()
+       WHERE id = $5`,
+      [status, riderId, paymentStatus, JSON.stringify(payload), id]
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+  const entry = memOrders.get(id);
+  if (!entry) return false;
+  entry.payload = payload;
+  return true;
+}
+
+/** Who may see an order: its customer, admin, assigned rider, owning partner. */
+async function canAccessOrder(user: AuthUser, order: OrderRecord): Promise<boolean> {
+  if (user.role === 'admin') return true;
+  if (order.userId === user.id || order.userEmail === user.email) return true;
+  if (user.role === 'rider' && order.payload.riderId === user.id) return true;
+  if (user.role === 'partner') {
+    const restaurantId = order.payload.restaurantId;
+    if (typeof restaurantId === 'string') {
+      const restaurant = await getRestaurant(restaurantId);
+      if (restaurant && restaurant.ownerId === user.id) return true;
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Simple in-memory auth rate limiting (per instance; use a shared store if
 // the app is ever scaled to multiple server instances)
@@ -512,6 +728,7 @@ async function checkDatabase(): Promise<boolean> {
 const app = express();
 app.set('trust proxy', 1); // Required behind AI Studio Nginx reverse proxy for Secure cookies
 app.disable('x-powered-by');
+app.use('/api/payments/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '2mb' }));
 
 // Public bootstrap check
@@ -851,7 +1068,7 @@ app.post('/api/auth/login', authRateLimit, async (req: Request, res: Response) =
       id: stored.id,
       email: stored.email,
       displayName: stored.displayName,
-      role: stored.email === ADMIN_EMAIL ? 'admin' : 'customer',
+      role: stored.email === ADMIN_EMAIL ? 'admin' : stored.role,
     };
     res.json({ token: signToken(authUser), user: authUser });
   } catch (err) {
@@ -865,49 +1082,175 @@ app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) 
 });
 
 // ---------------------------------------------------------------------------
+// Admin user management (partner / rider accounts are created by admin only;
+// public signup always creates a customer, so nobody can self-promote)
+// ---------------------------------------------------------------------------
+function publicUser(user: StoredUser) {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    createdAt: user.createdAt,
+  };
+}
+
+app.get('/api/admin/users', requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const users = await listUsers();
+    res.json({ users: users.map(publicUser) });
+  } catch (err) {
+    console.error('List users error:', err);
+    res.status(500).json({ error: 'Unable to load users.' });
+  }
+});
+
+app.post('/api/admin/users', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const role = parseRole(req.body?.role);
+    const displayName =
+      typeof req.body?.displayName === 'string' && req.body.displayName.trim()
+        ? req.body.displayName.trim().slice(0, 80)
+        : email.split('@')[0];
+    if (!isValidEmail(email) || email === ADMIN_EMAIL) {
+      res.status(400).json({ error: 'A valid, non-admin email is required.' });
+      return;
+    }
+    if (role === 'admin') {
+      res.status(400).json({ error: 'Admin accounts are created via admin setup, not here.' });
+      return;
+    }
+    if (password.length < 8 || password.length > 128) {
+      res.status(400).json({ error: 'Password must be at least 8 characters.' });
+      return;
+    }
+    if (await findUserByEmail(email)) {
+      res.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+    const newUser: StoredUser = {
+      id: `usr_${crypto.randomUUID()}`,
+      email,
+      displayName,
+      passwordHash: hashPassword(password),
+      role,
+      createdAt: new Date().toISOString(),
+    };
+    await createUser(newUser);
+    res.status(201).json({ user: publicUser(newUser) });
+  } catch (err) {
+    if ((err as { code?: string })?.code === '23505') {
+      res.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+    console.error('Create user error:', err);
+    res.status(500).json({ error: 'Unable to create user.' });
+  }
+});
+
+app.patch(
+  '/api/admin/users/:id/role',
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const role = parseRole(req.body?.role);
+      if (role === 'admin') {
+        res.status(400).json({ error: 'Admin role cannot be assigned here.' });
+        return;
+      }
+      const target = await findUserById(id);
+      if (!target) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      if (target.email === ADMIN_EMAIL) {
+        res.status(400).json({ error: 'The admin account role cannot be changed.' });
+        return;
+      }
+      await updateUserRole(target.email, role);
+      res.json({ user: { ...publicUser(target), role } });
+    } catch (err) {
+      console.error('Update user role error:', err);
+      res.status(500).json({ error: 'Unable to update role.' });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
 // Restaurants API
 // ---------------------------------------------------------------------------
 app.get('/api/restaurants', async (_req: Request, res: Response) => {
   try {
-    if (pool) {
-      await ensureSchema();
-      const result = await pool.query('SELECT payload FROM restaurants ORDER BY updated_at DESC');
-      res.json({ restaurants: result.rows.map((r) => r.payload) });
-      return;
-    }
-    res.json({ restaurants: Array.from(memRestaurants.values()) });
+    const records = await listRestaurants();
+    res.json({ restaurants: records.map((r) => r.payload) });
   } catch (err) {
     console.error('Fetch restaurants error:', err);
     res.status(500).json({ error: 'Unable to load restaurants.' });
   }
 });
 
-app.post('/api/restaurants', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const rest = req.body as Record<string, unknown> | undefined;
-    const id = typeof rest?.id === 'string' ? rest.id.trim() : '';
-    const name = typeof rest?.name === 'string' ? rest.name.trim() : '';
-    if (!id || !name) {
-      res.status(400).json({ error: 'Valid restaurant id and name are required.' });
-      return;
+/** Partner's own restaurants only (admin sees all). Customers/riders: 403. */
+app.get(
+  '/api/partner/restaurants',
+  requireRole('partner', 'admin'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const records = await listRestaurants();
+      const mine =
+        req.authUser!.role === 'admin'
+          ? records
+          : records.filter((r) => r.ownerId === req.authUser!.id);
+      res.json({ restaurants: mine.map((r) => r.payload) });
+    } catch (err) {
+      console.error('Fetch partner restaurants error:', err);
+      res.status(500).json({ error: 'Unable to load restaurants.' });
     }
-    if (pool) {
-      await ensureSchema();
-      await pool.query(
-        `INSERT INTO restaurants (id, owner_id, payload, updated_at)
-         VALUES ($1, $2, $3::jsonb, NOW())
-         ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
-        [id, req.authUser?.id ?? null, JSON.stringify(rest)]
-      );
-    } else {
-      memRestaurants.set(id, rest as Record<string, unknown>);
-    }
-    res.status(201).json({ restaurant: rest });
-  } catch (err) {
-    console.error('Save restaurant error:', err);
-    res.status(500).json({ error: 'Unable to save restaurant.' });
   }
-});
+);
+
+/**
+ * Create/update a restaurant. Admin may manage any (and assign ownerId);
+ * a partner may create their own and edit only restaurants they own.
+ */
+app.post(
+  '/api/restaurants',
+  requireRole('admin', 'partner'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const rest = req.body as Record<string, unknown> | undefined;
+      const id = typeof rest?.id === 'string' ? rest.id.trim() : '';
+      const name = typeof rest?.name === 'string' ? rest.name.trim() : '';
+      if (!id || !name) {
+        res.status(400).json({ error: 'Valid restaurant id and name are required.' });
+        return;
+      }
+      const existing = await getRestaurant(id);
+      let ownerId: string | null;
+      if (user.role === 'partner') {
+        if (existing && existing.ownerId !== user.id) {
+          res.status(403).json({ error: 'You can only edit your own restaurant.' });
+          return;
+        }
+        ownerId = user.id;
+      } else {
+        ownerId =
+          typeof rest?.ownerId === 'string' && rest.ownerId.trim()
+            ? rest.ownerId.trim()
+            : existing?.ownerId ?? null;
+      }
+      const payload = { ...(rest as Record<string, unknown>), id, ownerId };
+      await saveRestaurant(id, ownerId, payload);
+      res.status(existing ? 200 : 201).json({ restaurant: payload });
+    } catch (err) {
+      console.error('Save restaurant error:', err);
+      res.status(500).json({ error: 'Unable to save restaurant.' });
+    }
+  }
+);
 
 app.delete('/api/restaurants/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -935,31 +1278,50 @@ app.delete('/api/restaurants/:id', requireAdmin, async (req: AuthenticatedReques
 });
 
 // ---------------------------------------------------------------------------
-// Orders API
+// Orders API (role-scoped: customer = own, partner = own restaurants',
+// rider = assigned, admin = all)
 // ---------------------------------------------------------------------------
 app.get('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const user = req.authUser!;
-    if (pool) {
-      await ensureSchema();
-      const result =
-        user.role === 'admin'
-          ? await pool.query('SELECT payload FROM orders ORDER BY created_at DESC')
-          : await pool.query(
-              'SELECT payload FROM orders WHERE user_id = $1 OR user_email = $2 ORDER BY created_at DESC',
-              [user.id, user.email]
-            );
-      res.json({ orders: result.rows.map((r) => r.payload) });
-      return;
+    const all = await listOrders();
+    let visible: OrderRecord[];
+    if (user.role === 'admin') {
+      visible = all;
+    } else if (user.role === 'rider') {
+      visible = all.filter((o) => o.payload.riderId === user.id);
+    } else if (user.role === 'partner') {
+      const mine = new Set(
+        (await listRestaurants())
+          .filter((r) => r.ownerId === user.id)
+          .map((r) => String(r.payload.id))
+      );
+      visible = all.filter((o) => mine.has(String(o.payload.restaurantId)));
+    } else {
+      visible = all.filter((o) => o.userId === user.id || o.userEmail === user.email);
     }
-
-    const list = Array.from(memOrders.values())
-      .filter((o) => user.role === 'admin' || o.userId === user.id || o.userEmail === user.email)
-      .map((o) => o.payload);
-    res.json({ orders: list });
+    res.json({ orders: visible.map((o) => o.payload) });
   } catch (err) {
     console.error('Fetch orders error:', err);
     res.status(500).json({ error: 'Unable to load orders.' });
+  }
+});
+
+app.get('/api/orders/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const order = await getOrder(String(req.params.id || '').trim());
+    if (!order) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    if (!(await canAccessOrder(req.authUser!, order))) {
+      res.status(403).json({ error: 'You do not have access to this order.' });
+      return;
+    }
+    res.json({ order: order.payload });
+  } catch (err) {
+    console.error('Fetch order error:', err);
+    res.status(500).json({ error: 'Unable to load order.' });
   }
 });
 
@@ -967,8 +1329,9 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
   try {
     const order = req.body as Record<string, unknown> | undefined;
     const id = typeof order?.id === 'string' ? order.id.trim() : '';
-    // New orders always start as confirmed; clients cannot create an order
-    // that is already delivered/declined or overwrite somebody else's order.
+    // New orders always start as confirmed and unpaid; clients cannot create
+    // an already-delivered/paid order, assign themselves a rider, or
+    // overwrite somebody else's order.
     const status = 'confirmed';
     const items = Array.isArray(order?.items) ? order.items : [];
     const total = typeof order?.total === 'number' ? order.total : NaN;
@@ -989,14 +1352,28 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
       res.status(400).json({ error: 'Valid order data is required.' });
       return;
     }
-    const safeOrder = { ...order, id, status };
+    const {
+      riderId: _riderId,
+      riderEmail: _riderEmail,
+      riderName: _riderName,
+      riderLocation: _riderLocation,
+      paymentStatus: _paymentStatus,
+      stripeSessionId: _stripeSessionId,
+      ...clientOrder
+    } = order as Record<string, unknown>;
+    const safeOrder: Record<string, unknown> = {
+      ...clientOrder,
+      id,
+      status,
+      paymentStatus: 'unpaid',
+    };
     const userId = req.authUser?.id ?? null;
     const userEmail = req.authUser?.email ?? null;
     if (pool) {
       await ensureSchema();
       const inserted = await pool.query(
-        `INSERT INTO orders (id, user_id, user_email, status, payload, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5::jsonb, NOW(), NOW())
+        `INSERT INTO orders (id, user_id, user_email, status, payment_status, payload, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'unpaid', $5::jsonb, NOW(), NOW())
          ON CONFLICT (id) DO NOTHING
          RETURNING id`,
         [id, userId, userEmail, status, JSON.stringify(safeOrder)]
@@ -1019,41 +1396,367 @@ app.post('/api/orders', requireAuth, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
-app.patch('/api/orders/:id/status', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const id = String(req.params.id || '').trim();
-    const status = typeof req.body?.status === 'string' ? req.body.status : '';
-    const allowed = new Set(['confirmed', 'preparing', 'picked_up', 'delivered', 'declined']);
-    if (!id || !allowed.has(status)) {
-      res.status(400).json({ error: 'Valid order id and status are required.' });
-      return;
+const ORDER_STATUSES = ['confirmed', 'preparing', 'picked_up', 'delivered', 'declined'] as const;
+type OrderStatusValue = (typeof ORDER_STATUSES)[number];
+/** Forward-only transitions for partner/rider; admin may override. */
+const NEXT_TRANSITIONS: Record<OrderStatusValue, OrderStatusValue[]> = {
+  confirmed: ['preparing', 'picked_up', 'declined'],
+  preparing: ['picked_up', 'declined'],
+  picked_up: ['delivered'],
+  delivered: [],
+  declined: [],
+};
+
+app.patch(
+  '/api/orders/:id/status',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const id = String(req.params.id || '').trim();
+      const status = typeof req.body?.status === 'string' ? req.body.status : '';
+      if (!id || !ORDER_STATUSES.includes(status as OrderStatusValue)) {
+        res.status(400).json({ error: 'Valid order id and status are required.' });
+        return;
+      }
+      const order = await getOrder(id);
+      if (!order) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      const current = String(order.payload.status || 'confirmed') as OrderStatusValue;
+      if (user.role === 'customer') {
+        res.status(403).json({ error: 'Customers cannot change order status.' });
+        return;
+      }
+      if (user.role === 'partner') {
+        const restaurantId = order.payload.restaurantId;
+        const restaurant =
+          typeof restaurantId === 'string' ? await getRestaurant(restaurantId) : null;
+        if (!restaurant || restaurant.ownerId !== user.id) {
+          res.status(403).json({ error: 'This order is not for your restaurant.' });
+          return;
+        }
+        if (status === 'delivered') {
+          res.status(403).json({ error: 'Only the assigned rider can mark an order delivered.' });
+          return;
+        }
+      }
+      if (user.role === 'rider') {
+        if (order.payload.riderId !== user.id) {
+          res.status(403).json({ error: 'This order is not assigned to you.' });
+          return;
+        }
+        if (status !== 'picked_up' && status !== 'delivered') {
+          res.status(403).json({ error: 'Riders can only mark picked up or delivered.' });
+          return;
+        }
+      }
+      if (
+        user.role !== 'admin' &&
+        status !== current &&
+        !NEXT_TRANSITIONS[current]?.includes(status as OrderStatusValue)
+      ) {
+        res.status(409).json({ error: `Order cannot move from ${current} to ${status}.` });
+        return;
+      }
+      await saveOrderPayload(id, { ...order.payload, status });
+      res.json({ updated: true, id, status });
+    } catch (err) {
+      console.error('Update order status error:', err);
+      res.status(500).json({ error: 'Unable to update order status.' });
     }
-    if (pool) {
-      await ensureSchema();
-      const updated = await pool.query(
-        `UPDATE orders
-         SET status = $1,
-             payload = jsonb_set(payload, '{status}', to_jsonb($1::text), true),
-             updated_at = NOW()
-         WHERE id = $2`,
-        [status, id]
+  }
+);
+
+/** Admin assigns a rider (by riderId or riderEmail) to an order. */
+app.patch(
+  '/api/orders/:id/assign-rider',
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const riderId = typeof req.body?.riderId === 'string' ? req.body.riderId.trim() : '';
+      const riderEmail = normalizeEmail(req.body?.riderEmail);
+      const order = await getOrder(id);
+      if (!order) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      const rider = riderId
+        ? await findUserById(riderId)
+        : riderEmail
+          ? await findUserByEmail(riderEmail)
+          : null;
+      if (!rider || rider.role !== 'rider') {
+        res.status(400).json({ error: 'A valid rider account is required.' });
+        return;
+      }
+      const payload = {
+        ...order.payload,
+        riderId: rider.id,
+        riderEmail: rider.email,
+        riderName: rider.displayName,
+      };
+      await saveOrderPayload(id, payload);
+      res.json({ updated: true, id, riderId: rider.id, riderName: rider.displayName });
+    } catch (err) {
+      console.error('Assign rider error:', err);
+      res.status(500).json({ error: 'Unable to assign rider.' });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Rider GPS: assigned rider (or admin) posts location; only the order's
+// customer / admin / assigned rider / owning partner can read it.
+// ---------------------------------------------------------------------------
+app.post(
+  '/api/orders/:id/location',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const id = String(req.params.id || '').trim();
+      const lat = typeof req.body?.lat === 'number' ? req.body.lat : NaN;
+      const lng = typeof req.body?.lng === 'number' ? req.body.lng : NaN;
+      const accuracy = typeof req.body?.accuracy === 'number' ? req.body.accuracy : undefined;
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+        res.status(400).json({ error: 'Valid lat/lng coordinates are required.' });
+        return;
+      }
+      const order = await getOrder(id);
+      if (!order) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      const isAssignedRider = user.role === 'rider' && order.payload.riderId === user.id;
+      if (!isAssignedRider && user.role !== 'admin') {
+        res.status(403).json({ error: 'Only the assigned rider can share location for this order.' });
+        return;
+      }
+      const riderLocation = {
+        lat,
+        lng,
+        ...(accuracy !== undefined && Number.isFinite(accuracy) ? { accuracy } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      await saveOrderPayload(id, { ...order.payload, riderLocation });
+      res.json({ updated: true, id, riderLocation });
+    } catch (err) {
+      console.error('Update rider location error:', err);
+      res.status(500).json({ error: 'Unable to save location.' });
+    }
+  }
+);
+
+app.get(
+  '/api/orders/:id/location',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const order = await getOrder(id);
+      if (!order) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      if (!(await canAccessOrder(req.authUser!, order))) {
+        res.status(403).json({ error: 'You do not have access to this order.' });
+        return;
+      }
+      const location = order.payload.riderLocation ?? null;
+      res.json({ id, location, simulated: !location });
+    } catch (err) {
+      console.error('Fetch rider location error:', err);
+      res.status(500).json({ error: 'Unable to load location.' });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Stripe Checkout skeleton — buyer supplies STRIPE_SECRET_KEY +
+// STRIPE_WEBHOOK_SECRET. Without keys, card checkout is cleanly disabled
+// and COD / Raast / wallets keep working exactly as before.
+// ---------------------------------------------------------------------------
+function getStripeSecretKey(): string {
+  return (process.env.STRIPE_SECRET_KEY || '').trim();
+}
+function getStripeWebhookSecret(): string {
+  return (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+}
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf',
+  'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf',
+]);
+
+app.get('/api/payments/stripe/status', (_req: Request, res: Response) => {
+  res.json({ configured: Boolean(getStripeSecretKey()) });
+});
+
+app.post(
+  '/api/orders/:id/stripe-checkout',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const secretKey = getStripeSecretKey();
+      if (!secretKey) {
+        res.status(503).json({
+          error:
+            'Card payments are not configured yet. The store owner must add STRIPE_SECRET_KEY (see docs/SELLING.md).',
+          code: 'stripe_not_configured',
+        });
+        return;
+      }
+      const id = String(req.params.id || '').trim();
+      const order = await getOrder(id);
+      if (!order) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      const user = req.authUser!;
+      const isOwner = order.userId === user.id || order.userEmail === user.email;
+      if (!isOwner && user.role !== 'admin') {
+        res.status(403).json({ error: 'You can only pay for your own order.' });
+        return;
+      }
+      if (order.payload.paymentStatus === 'paid') {
+        res.status(409).json({ error: 'This order is already paid.' });
+        return;
+      }
+      const total = typeof order.payload.total === 'number' ? order.payload.total : NaN;
+      if (!Number.isFinite(total) || total <= 0) {
+        res.status(400).json({ error: 'Order total is not payable.' });
+        return;
+      }
+      const requestedCurrency =
+        typeof req.body?.currency === 'string' ? req.body.currency.trim().toLowerCase() : '';
+      const currency = (
+        (process.env.STRIPE_CURRENCY || '').trim().toLowerCase() ||
+        (/^[a-z]{3}$/.test(requestedCurrency) ? requestedCurrency : 'pkr')
       );
-      if (updated.rowCount === 0) {
-        res.status(404).json({ error: 'Order not found.' });
+      const unitAmount = ZERO_DECIMAL_CURRENCIES.has(currency)
+        ? Math.round(total)
+        : Math.round(total * 100);
+      const appUrl = getAppUrl();
+      const form = new URLSearchParams({
+        mode: 'payment',
+        success_url: `${appUrl}/?payment=success&order=${encodeURIComponent(id)}`,
+        cancel_url: `${appUrl}/?payment=cancelled&order=${encodeURIComponent(id)}`,
+        client_reference_id: id,
+        'metadata[order_id]': id,
+        'payment_intent_data[metadata][order_id]': id,
+        'line_items[0][quantity]': '1',
+        'line_items[0][price_data][currency]': currency,
+        'line_items[0][price_data][unit_amount]': String(unitAmount),
+        'line_items[0][price_data][product_data][name]': `Order ${id}`,
+      });
+      const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+      });
+      const session = (await stripeRes.json().catch(() => null)) as {
+        id?: string;
+        url?: string;
+        error?: { message?: string };
+      } | null;
+      if (!stripeRes.ok || !session?.url) {
+        console.error('Stripe checkout error:', session?.error?.message || stripeRes.status);
+        res.status(502).json({ error: 'Unable to start card checkout. Please try another payment method.' });
         return;
       }
-    } else {
-      const entry = memOrders.get(id);
-      if (!entry) {
-        res.status(404).json({ error: 'Order not found.' });
-        return;
-      }
-      entry.payload = { ...entry.payload, status };
+      await saveOrderPayload(id, {
+        ...order.payload,
+        paymentStatus: 'pending',
+        stripeSessionId: session.id,
+      });
+      res.json({ url: session.url, sessionId: session.id });
+    } catch (err) {
+      console.error('Stripe checkout error:', err);
+      res.status(500).json({ error: 'Unable to start card checkout.' });
     }
-    res.json({ updated: true, id, status });
+  }
+);
+
+function verifyStripeSignature(rawBody: Buffer, header: string, secret: string): boolean {
+  const parts = Object.fromEntries(
+    header.split(',').map((kv) => {
+      const idx = kv.indexOf('=');
+      return [kv.slice(0, idx).trim(), kv.slice(idx + 1).trim()];
+    })
+  );
+  const timestamp = Number(parts.t);
+  const signature = parts.v1;
+  if (!timestamp || !signature) return false;
+  if (Math.abs(Date.now() / 1000 - timestamp) > 300) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody.toString('utf8')}`)
+    .digest('hex');
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+app.post('/api/payments/stripe/webhook', async (req: Request, res: Response) => {
+  const webhookSecret = getStripeWebhookSecret();
+  if (!webhookSecret) {
+    res.status(503).json({ error: 'Stripe webhook is not configured.' });
+    return;
+  }
+  const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+  const signatureHeader = req.headers['stripe-signature'];
+  if (
+    typeof signatureHeader !== 'string' ||
+    !verifyStripeSignature(rawBody, signatureHeader, webhookSecret)
+  ) {
+    res.status(400).json({ error: 'Invalid Stripe signature.' });
+    return;
+  }
+  try {
+    const event = JSON.parse(rawBody.toString('utf8')) as {
+      type?: string;
+      data?: {
+        object?: {
+          id?: string;
+          client_reference_id?: string;
+          payment_status?: string;
+          metadata?: { order_id?: string };
+        };
+      };
+    };
+    const obj = event.data?.object;
+    const orderId = obj?.metadata?.order_id || obj?.client_reference_id || '';
+    if (orderId) {
+      const order = await getOrder(orderId);
+      if (order) {
+        if (
+          event.type === 'checkout.session.completed' &&
+          obj?.payment_status === 'paid'
+        ) {
+          await saveOrderPayload(orderId, {
+            ...order.payload,
+            paymentStatus: 'paid',
+            stripeSessionId: obj.id ?? order.payload.stripeSessionId,
+          });
+        } else if (
+          event.type === 'checkout.session.expired' ||
+          event.type === 'payment_intent.payment_failed'
+        ) {
+          if (order.payload.paymentStatus !== 'paid') {
+            await saveOrderPayload(orderId, { ...order.payload, paymentStatus: 'failed' });
+          }
+        }
+      }
+    }
+    res.json({ received: true });
   } catch (err) {
-    console.error('Update order status error:', err);
-    res.status(500).json({ error: 'Unable to update order status.' });
+    console.error('Stripe webhook error:', err);
+    res.status(400).json({ error: 'Unable to process webhook.' });
   }
 });
 

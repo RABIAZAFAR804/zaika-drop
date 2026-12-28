@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/brand';
 import { ACTIVE_MARKET } from '../config/markets';
+import { t } from '../i18n/strings';
 import { Screen } from '../types/app';
 import { WhatsAppButton } from './WhatsAppButton';
 
@@ -91,7 +92,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
           {/* Partner & Rider Links */}
           <div className="space-y-3">
             <h3 className="font-headline text-sm font-bold uppercase tracking-wider text-white">
-              Grow With Us
+              {t('growWithUs')}
             </h3>
             <ul className="space-y-2.5 text-sm text-white/85">
               <li>
@@ -101,7 +102,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
                   className="inline-flex items-center gap-2 transition-colors hover:text-white cursor-pointer"
                 >
                   <Store className="h-4 w-4 text-white/75" />
-                  <span>Become a Partner Restaurant</span>
+                  <span>{t('becomePartner')}</span>
                 </button>
               </li>
               <li>
@@ -111,7 +112,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
                   className="inline-flex items-center gap-2 transition-colors hover:text-white cursor-pointer"
                 >
                   <Bike className="h-4 w-4 text-white/75" />
-                  <span>Ride with Us</span>
+                  <span>{t('rideWithUs')}</span>
                 </button>
               </li>
               <li>
@@ -138,7 +139,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
           {/* Delivery areas / service cities */}
           <div className="space-y-3">
             <h3 className="font-headline text-sm font-bold uppercase tracking-wider text-white">
-              Delivering in {ACTIVE_MARKET.defaultCity}
+              {t('deliveringIn')} {ACTIVE_MARKET.defaultCity}
             </h3>
             <ul className="grid grid-cols-1 gap-2 text-sm text-white/85 sm:grid-cols-2 lg:grid-cols-1">
               {(ACTIVE_MARKET.defaultCity === 'Vehari' ? VEHARI_AREAS : ACTIVE_MARKET.cities).map((area) => (
@@ -153,7 +154,7 @@ export function Footer({ onNavigate, onOpenSupport }: FooterProps) {
           {/* Adjustable Responsive Web App QR Code */}
           <div className="space-y-3">
             <h3 className="font-headline text-sm font-bold uppercase tracking-wider text-white">
-              Open On Your Phone
+              {t('openOnPhone')}
             </h3>
             <div className="flex w-full max-w-[260px] items-center gap-3.5 rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-xs">
               <button

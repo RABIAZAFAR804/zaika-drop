@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ACTIVE_MARKET } from '../config/markets';
+import { t } from '../i18n/strings';
 import { PROMO_RULES, SAVED_ADDRESSES, formatPKR } from '../data/seed';
 import {
   CartItem,
@@ -48,8 +49,7 @@ interface CartDrawerProps {
 }
 
 /** Payment options come from the active market (Raast/JazzCash only in PK). */
-const PAYMENT_METHODS: { id: PaymentMethod; label: string; hint: string }[] =
-  ACTIVE_MARKET.paymentMethods;
+const PAYMENT_METHODS = ACTIVE_MARKET.paymentMethods;
 
 export function CartDrawer({
   open,
@@ -76,6 +76,22 @@ export function CartDrawer({
   const [address, setAddress] = useState(SAVED_ADDRESSES[0].detail);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash on Delivery');
   const [formError, setFormError] = useState<string | null>(null);
+  // Card/gateway methods stay disabled until the owner configures Stripe.
+  const [stripeConfigured, setStripeConfigured] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/payments/stripe/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { configured?: boolean } | null) => {
+        if (active) setStripeConfigured(Boolean(data?.configured));
+      })
+      .catch(() => {
+        if (active) setStripeConfigured(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -384,7 +400,7 @@ export function CartDrawer({
               {/* Price Summary */}
               <div className="flex flex-col gap-2 rounded-2xl border border-light-outline-variant bg-light-surface p-4 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-light-on-surface-variant">Subtotal</span>
+                  <span className="text-light-on-surface-variant">{t('subtotal')}</span>
                   <span className="font-mono text-xs font-semibold text-light-on-surface tabular-nums">
                     {formatPKR(subtotal)}
                   </span>
@@ -426,7 +442,7 @@ export function CartDrawer({
                 onClick={() => setStep('checkout')}
                 className="flex w-full items-center justify-between rounded-full bg-brand-magenta px-6 py-3.5 text-on-brand-magenta shadow-md transition-colors hover:bg-light-primary cursor-pointer"
               >
-                <span className="text-sm font-semibold">Proceed to Checkout</span>
+                <span className="text-sm font-semibold">{t('proceedToCheckout')}</span>
                 <span className="font-mono text-xs font-semibold tabular-nums">
                   {formatPKR(total)}
                 </span>
@@ -438,7 +454,7 @@ export function CartDrawer({
           <form onSubmit={handleSubmitCheckout} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5">
               <div className="flex flex-col gap-3 rounded-2xl border border-light-outline-variant bg-light-surface p-4">
-                <h3 className="text-sm font-semibold text-light-on-surface">Contact Information</h3>
+                <h3 className="text-sm font-semibold text-light-on-surface">{t('contactInformation')}</h3>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="chk-name" className="text-xs font-semibold text-light-on-surface">
                     Full Name
@@ -504,7 +520,7 @@ export function CartDrawer({
                       htmlFor="chk-address"
                       className="text-xs font-semibold text-light-on-surface"
                     >
-                      Delivery Address
+                      {t('deliveryAddress')}
                     </label>
                     <textarea
                       id="chk-address"
@@ -523,22 +539,26 @@ export function CartDrawer({
               </div>
 
               <div className="flex flex-col gap-2.5 rounded-2xl border border-light-outline-variant bg-light-surface p-4">
-                <h3 className="text-sm font-semibold text-light-on-surface">Payment Method</h3>
+                <h3 className="text-sm font-semibold text-light-on-surface">{t('paymentMethod')}</h3>
                 {PAYMENT_METHODS.map((pm) => {
                   const active = paymentMethod === pm.id;
+                  const disabled = Boolean(pm.requiresGateway) && !stripeConfigured;
                   return (
                     <label
                       key={pm.id}
-                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
-                        active
-                          ? 'border-brand-magenta bg-light-secondary-container/40'
-                          : 'border-light-outline-variant hover:bg-light-surface-container-low'
+                      className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
+                        disabled
+                          ? 'cursor-not-allowed opacity-50 border-light-outline-variant'
+                          : active
+                            ? 'cursor-pointer border-brand-magenta bg-light-secondary-container/40'
+                            : 'cursor-pointer border-light-outline-variant hover:bg-light-surface-container-low'
                       }`}
                     >
                       <input
                         type="radio"
                         name="payment-method"
                         checked={active}
+                        disabled={disabled}
                         onChange={() => setPaymentMethod(pm.id)}
                         className="mt-0.5 h-4 w-4 accent-brand-magenta"
                       />
@@ -547,7 +567,7 @@ export function CartDrawer({
                           {pm.label}
                         </span>
                         <span className="block text-xs text-light-on-surface-variant">
-                          {pm.hint}
+                          {disabled ? t('cardNotConfigured') : pm.hint}
                         </span>
                       </div>
                     </label>
@@ -557,7 +577,7 @@ export function CartDrawer({
 
               <div className="rounded-2xl border border-light-outline-variant bg-light-surface-container-low p-4 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-light-on-surface-variant">Items Subtotal</span>
+                  <span className="text-light-on-surface-variant">{t('itemsSubtotal')}</span>
                   <span className="font-mono text-xs font-semibold tabular-nums">
                     {formatPKR(subtotal)}
                   </span>
@@ -571,13 +591,13 @@ export function CartDrawer({
                   </div>
                 )}
                 <div className="mt-1 flex items-center justify-between">
-                  <span className="text-light-on-surface-variant">Delivery Fee</span>
+                  <span className="text-light-on-surface-variant">{t('deliveryFee')}</span>
                   <span className="font-mono text-xs font-semibold tabular-nums">
                     {deliveryFee === 0 ? 'Free' : formatPKR(deliveryFee)}
                   </span>
                 </div>
                 <div className="mt-2 flex items-center justify-between border-t border-light-outline-variant pt-2.5 font-headline font-bold">
-                  <span>Payable Total</span>
+                  <span>{t('payableTotal')}</span>
                   <span className="text-brand-magenta tabular-nums">{formatPKR(total)}</span>
                 </div>
               </div>
@@ -594,7 +614,7 @@ export function CartDrawer({
                 type="submit"
                 className="flex w-full items-center justify-between rounded-full bg-brand-magenta px-6 py-3.5 text-on-brand-magenta shadow-md transition-colors hover:bg-light-primary cursor-pointer"
               >
-                <span className="text-sm font-semibold">Place Order</span>
+                <span className="text-sm font-semibold">{t('placeOrder')}</span>
                 <span className="font-mono text-xs font-semibold tabular-nums">
                   {formatPKR(total)}
                 </span>

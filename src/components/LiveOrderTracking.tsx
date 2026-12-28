@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bike,
@@ -15,7 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { formatPKR } from '../data/seed';
-import { ChatMessage, Order, OrderStatus } from '../types/app';
+import { t } from '../i18n/strings';
+import { ChatMessage, Order, OrderStatus, RiderLocation } from '../types/app';
 
 interface LiveOrderTrackingProps {
   orders: Order[];
@@ -29,6 +30,7 @@ interface LiveOrderTrackingProps {
   onRateOrder: (orderId: string, riderRating: number, storeRating: number, comment?: string) => void;
   onBack: () => void;
   onExploreHome: () => void;
+  authToken?: string | null;
 }
 
 const STATUS_BADGE: Record<OrderStatus, { label: string; className: string }> = {
@@ -72,6 +74,7 @@ export function LiveOrderTracking({
   onRateOrder,
   onBack,
   onExploreHome,
+  authToken,
 }: LiveOrderTrackingProps) {
   const [tab, setTab] = useState<'tracking' | 'history'>('tracking');
   const [chatOpen, setChatOpen] = useState(false);
@@ -82,6 +85,32 @@ export function LiveOrderTracking({
   const [ratingNote, setRatingNote] = useState('');
 
   const activeOrder = orders.find((o) => o.id === selectedOrderId) ?? orders[0];
+  const [liveLocation, setLiveLocation] = useState<RiderLocation | null>(null);
+  const activeOrderId = activeOrder?.id;
+  useEffect(() => {
+    setLiveLocation(activeOrder?.riderLocation ?? null);
+    if (!authToken || !activeOrderId) return;
+    let active = true;
+    const poll = () => {
+      void fetch(`/api/orders/${encodeURIComponent(activeOrderId)}/location`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { location?: RiderLocation | null } | null) => {
+          if (active && data?.location) setLiveLocation(data.location);
+        })
+        .catch(() => {
+          /* keep last known / simulated fallback */
+        });
+    };
+    poll();
+    const timer = window.setInterval(poll, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken, activeOrderId]);
 
   if (!activeOrder) {
     return (
@@ -90,7 +119,7 @@ export function LiveOrderTracking({
           <Bike className="h-6 w-6" />
         </span>
         <h1 className="font-headline text-xl font-bold text-light-on-surface">
-          No orders yet
+          {t('noOrdersYet')}
         </h1>
         <p className="mt-1 text-sm text-light-on-surface-variant">
           Place an order from any restaurant to track it live here.
@@ -100,7 +129,7 @@ export function LiveOrderTracking({
           onClick={onExploreHome}
           className="mt-5 rounded-full bg-brand-magenta px-6 py-2.5 text-sm font-semibold text-on-brand-magenta hover:bg-light-primary cursor-pointer"
         >
-          Browse Restaurants
+          {t('browseRestaurants')}
         </button>
       </div>
     );
@@ -169,7 +198,7 @@ export function LiveOrderTracking({
           </button>
           <div className="min-w-0">
             <h1 className="truncate font-headline text-xl font-bold text-light-on-surface md:text-2xl">
-              {tab === 'tracking' ? 'Live Order Tracking' : 'My Orders'}
+              {tab === 'tracking' ? t('liveOrderTracking') : t('myOrders')}
             </h1>
             <p className="truncate text-xs text-light-on-surface-variant">
               {tab === 'tracking'
@@ -297,11 +326,41 @@ export function LiveOrderTracking({
               )}
             </section>
 
+            {/* Live rider GPS when shared; otherwise clearly simulated */}
+            <section className="rounded-2xl border border-light-outline-variant bg-light-surface p-5 shadow-sm">
+              {liveLocation ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-headline text-base font-bold text-light-on-surface">
+                      {t('liveLocation')}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-light-on-surface-variant tabular-nums">
+                      {liveLocation.lat.toFixed(5)}, {liveLocation.lng.toFixed(5)} ·{' '}
+                      {t('lastUpdated')}:{' '}
+                      {new Date(liveLocation.updatedAt).toLocaleTimeString()}
+                    </p>
+                  </div>
+                  <a
+                    href={`https://www.openstreetmap.org/?mlat=${liveLocation.lat}&mlon=${liveLocation.lng}#map=16/${liveLocation.lat}/${liveLocation.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full bg-brand-magenta px-4 py-2 text-xs font-bold text-on-brand-magenta"
+                  >
+                    {t('viewOnMap')}
+                  </a>
+                </div>
+              ) : (
+                <p className="text-xs font-semibold text-light-on-surface-variant">
+                  {t('simulatedTracking')}
+                </p>
+              )}
+            </section>
+
             {/* 4-Step Animated Stepper */}
             <section className="rounded-2xl border border-light-outline-variant bg-light-surface p-5 shadow-sm">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-headline text-lg font-bold text-light-on-surface">
-                  Order Status
+                  {t('orderStatus')}
                 </h2>
                 <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.className}`}>
                   {badge.label}
@@ -411,7 +470,7 @@ export function LiveOrderTracking({
             <section className="flex flex-col gap-3 rounded-2xl border border-light-outline-variant bg-light-surface p-5 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="font-headline text-base font-bold text-light-on-surface">
-                  Order Receipt
+                  {t('orderReceipt')}
                 </h2>
                 <span className="rounded-full bg-light-surface-container px-2.5 py-0.5 text-xs font-semibold text-light-on-surface-variant">
                   {activeOrder.paymentMethod}
@@ -485,7 +544,7 @@ export function LiveOrderTracking({
             {/* Rate Rider & Store */}
             <section className="flex flex-col gap-3 rounded-2xl border border-light-outline-variant bg-light-surface p-5 shadow-sm">
               <h2 className="font-headline text-base font-bold text-light-on-surface">
-                Rate Rider &amp; Store
+                {t('rateRiderStore')}
               </h2>
 
               {activeOrder.riderRating ? (

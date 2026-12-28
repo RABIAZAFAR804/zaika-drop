@@ -59,7 +59,7 @@ const COD: MarketPaymentMethod = {
 const CARD: MarketPaymentMethod = {
   id: 'Card',
   label: 'Debit / Credit Card',
-  hint: 'Card checkout (gateway integration required)',
+  hint: 'Card checkout via Stripe (store owner adds Stripe keys to enable)',
   requiresGateway: true,
 };
 
@@ -84,6 +84,7 @@ export const MARKETS: Record<MarketCode, MarketConfig> = {
       { id: 'JazzCash', label: 'JazzCash', hint: 'Instant mobile wallet checkout' },
       { id: 'EasyPaisa', label: 'EasyPaisa', hint: 'Pay via EasyPaisa app or account' },
       { id: 'Raast', label: 'Raast', hint: 'Instant zero-fee bank transfer via Raast ID' },
+      CARD,
     ],
     supportPhone: '+92 300 412 8890',
     supportEmail: 'help@zaikadrop.pk',

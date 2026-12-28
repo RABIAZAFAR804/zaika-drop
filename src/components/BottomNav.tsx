@@ -1,20 +1,23 @@
-import { Home, ReceiptText, ShieldCheck, Store } from 'lucide-react';
+import { Bike, Home, ReceiptText, ShieldCheck, Store } from 'lucide-react';
 import { Screen } from '../types/app';
 
 interface BottomNavProps {
   screen: Screen;
   isAdmin: boolean;
+  userRole?: string;
   activeOrderCount: number;
   onNavigate: (screen: Screen) => void;
 }
 
-export function BottomNav({ screen, isAdmin, activeOrderCount, onNavigate }: BottomNavProps) {
+export function BottomNav({ screen, isAdmin, userRole, activeOrderCount, onNavigate }: BottomNavProps) {
   const navItems: { id: Screen; label: string; icon: typeof Home }[] = [
     { id: 'home', label: 'Home', icon: Home },
     { id: 'tracking', label: 'Orders', icon: ReceiptText },
     isAdmin
       ? { id: 'admin', label: 'Admin', icon: ShieldCheck }
-      : { id: 'partner', label: 'Partner', icon: Store },
+      : userRole === 'rider'
+        ? { id: 'rider', label: 'Rider', icon: Bike }
+        : { id: 'partner', label: 'Partner', icon: Store },
   ];
 
   return (

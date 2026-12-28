@@ -72,18 +72,25 @@ Check the server and database connection at `GET /api/health`.
 | `GET /api/auth/google/url`, `GET /auth/callback` | — | Google OAuth popup flow |
 | `GET /api/auth/session`, `GET /api/auth/me` | session | Current user |
 | `GET /api/restaurants` | — | Published restaurants/stores |
-| `POST /api/restaurants`, `DELETE /api/restaurants/:id` | admin | Manage listings |
-| `GET /api/orders` | signed in | Own orders (admin sees all) |
-| `POST /api/orders` | signed in | Place an order (starts as `confirmed`) |
-| `PATCH /api/orders/:id/status` | admin | Update order status |
+| `POST /api/restaurants` | admin/partner | Manage listings (partner: own only) |
+| `DELETE /api/restaurants/:id` | admin | Delete a listing |
+| `GET /api/partner/restaurants` | partner/admin | Own restaurants |
+| `GET /api/admin/users`, `POST /api/admin/users`, `PATCH /api/admin/users/:id/role` | admin | Partner/rider accounts |
+| `GET /api/orders` | signed in | Role-scoped orders (customer/partner/rider/admin) |
+| `POST /api/orders` | signed in | Place an order (starts `confirmed`, `unpaid`) |
+| `PATCH /api/orders/:id/status` | admin/partner/rider | Scoped status transitions |
+| `PATCH /api/orders/:id/assign-rider` | admin | Assign a rider |
+| `POST/GET /api/orders/:id/location` | assigned rider / order parties | Live rider GPS |
+| `GET /api/payments/stripe/status`, `POST /api/orders/:id/stripe-checkout` | — / signed in | Stripe Checkout (buyer keys) |
+| `POST /api/payments/stripe/webhook` | Stripe signature | Marks orders paid/failed |
 
 ## Known limitations
 
-- Payments are cash on delivery / manual Raast; there is no payment gateway.
-- Partner (restaurant owner) accounts are not separate yet — listings and
-  order statuses are managed by the admin.
-- Rider chat and live map movement in the tracking screen are simulated;
-  real rider assignment/GPS is not wired up.
+- Stripe Checkout is a skeleton (buyer supplies `STRIPE_SECRET_KEY` +
+  `STRIPE_WEBHOOK_SECRET`; see docs/SELLING.md). Without keys, Card is
+  disabled and COD/manual Raast keep working. No refunds/payouts yet.
+- Rider GPS is browser geolocation from the rider panel (no native
+  rider app/background tracking); rider chat is still simulated.
 - Auth rate limiting is in-memory, so it is per server instance.
 
 ## White-label / multinational — any city, any country
@@ -140,9 +147,10 @@ stores, PKR-scale prices) with the buyer's real stores, menus and
 local-currency prices. For a quick demo, open the app with `?market=GB`
 to preview a preset market's currency/city/payments.
 
-UI strings foundation: `src/i18n/strings.ts` (English, Urdu, Arabic;
-Urdu/Arabic switch the document to RTL). Key labels are translated;
-full-app translation is a Phase 2 item.
+UI strings: `src/i18n/strings.ts` (English, Urdu, Arabic; Urdu/Arabic
+switch the document to RTL). Navbar, home headings, cart/checkout,
+tracking, login, footer and rider labels are translated; deep
+admin/partner copy and catalog content are not.
 
 Selling this as a product (what the buyer gets, setup checklist, honest
 limitations, pricing models) is documented in
